@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const D_ = typeof module !== 'undefined' ? require('./dados.js') : { comparar, textoRef, nomeNo, textoTerminais, TIPOS_MED, TIPOS_NO, TIPOS_COMP, formatar, numero };
+const D_ = typeof module !== 'undefined' ? require('./dados.js') : { comparar, nosComDC, textoRef, nomeNo, textoTerminais, TIPOS_MED, TIPOS_NO, TIPOS_COMP, formatar, numero };
 const LISTA_TIPOS_MED = Object.entries(D_.TIPOS_MED).map(([k, t]) => `"${k}" = ${t.nome} (placa ${t.ligada ? 'ligada' : 'desligada'})`).join('; ');
 const REGRA_JSON = 'Responda em português do Brasil **somente** com um bloco de código JSON válido, no formato abaixo, sem comentários dentro do JSON. Não invente medição, valor ou componente: o que não der para saber, diga que falta.';
 
@@ -18,7 +18,7 @@ const ficha = p => `- Placa: ${p.nome || 'sem nome'}${p.modelo ? `, modelo ${p.m
 - Função: ${p.funcao || 'não informada'}
 - Alimentação: ${p.alimentacao || 'não informada'}
 - Cuidados: ${p.cuidados || 'nenhum informado'}`;
-const tabelaNos = p => '| Nó | Tipo | Terminais ligados | Observação |\n|---|---|---|---|\n' + p.nos.map(n => `| ${n.nome} | ${D_.TIPOS_NO[n.tipo]} | ${D_.textoTerminais(p, n.id) || 'ilha sem componente'} | ${n.nota || ''} |`).join('\n');
+const tabelaNos = p => '| Nó | Tipo | Tensão contínua de referência (contra GND) | Terminais ligados | Observação |\n|---|---|---|---|---|\n' + p.nos.map(n => `| ${n.nome} | ${D_.TIPOS_NO[n.tipo]} | ${n.tipo === 'terra' ? '0 V' : D_.numero(n.vcc) == null ? '—' : D_.formatar(D_.numero(n.vcc), 'V')} | ${D_.textoTerminais(p, n.id) || 'ilha sem componente'} | ${n.nota || ''} |`).join('\n');
 const tabelaComp = p => '| Componente | Tipo | Valor | Ligações |\n|---|---|---|---|\n' + p.componentes.map(c => `| ${c.ref} | ${D_.TIPOS_COMP[c.tipo]} | ${c.valor || '?'} | ${c.terminais.map(t => `${t.nome}→${D_.nomeNo(p, t.no)}`).join(', ')} |`).join('\n');
 const valores = m => D_.TIPOS_MED[m.tipo].campos.filter(([k]) => m.valores[k] != null && m.valores[k] !== '').map(([k, r, u]) => `${r} = ${D_.formatar(D_.numero(m.valores[k]), u)}`).join('; ');
 const linhaMed = (p, m, i, pref) => `| ${pref}${i + 1} | ${D_.nomeNo(p, m.no)} | ${D_.TIPOS_MED[m.tipo].nome} | ${D_.textoRef(p, m.ref)} | ${m.condicao || '—'} | ${valores(m) || '—'} | ${m.escala || '—'} | ${m.imagem ? `imagem ${pref}${i + 1}` : '—'} | ${m.nota || ''} |`;
@@ -82,7 +82,7 @@ ${p.medicoes.length ? CAB_MED + p.medicoes.map((m, i) => linhaMed(p, m, i, 'B'))
 ${caso.medicoes.length ? `\n## Já medido na placa com defeito\n${CAB_MED + caso.medicoes.map((m, i) => linhaMed(p, m, i, 'T')).join('\n')}\n` : ''}
 ## Regras
 - Comece pelo que é seguro e com a placa desligada (curto na alimentação, fusível, diodos) e depois passe às alimentações e aos sinais.
-- **Prefira os nós, a referência e a condição que já têm medição boa**, para dar para comparar. Se pedir um nó sem medição boa, escreva no "motivo" que falta a medição da placa boa.
+- **Prefira os nós, a referência e a condição que já têm medição boa**, para dar para comparar. A tensão contínua de referência do nó também serve de comparação. Se pedir um nó sem nenhuma das duas, escreva no "motivo" que falta a medição da placa boa.
 - Tipos de medição: ${LISTA_TIPOS_MED}.
 - De 3 a 10 medições. Use só nomes de nós da tabela.
 - Em "seguranca", avise sobre rede elétrica, capacitores carregados e a garra de terra do osciloscópio, quando for o caso desta placa.
@@ -99,7 +99,7 @@ ${REGRA_JSON}
 /** 3. Comparação e solução. */
 function promptDiagnostico(p, caso, casos = []) {
     const st = { igual: 'dentro da tolerância', diferente: '**FORA**', imagem: 'comparar os prints', 'sem-valor': 'sem valor', 'sem-referencia': 'sem medição boa' };
-    const comp = caso.medicoes.map((m, i) => { const r = D_.comparar(p, m), b = r.boa ? p.medicoes.indexOf(r.boa) + 1 : 0; return `| T${i + 1} | ${b ? 'B' + b : '—'} | ${D_.nomeNo(p, m.no)} | ${r.campos.map(c => `${c.rot}: boa ${D_.formatar(c.boa, c.un)} × teste ${D_.formatar(c.medida, c.un)}${c.desvio == null ? '' : ` (${c.desvio === Infinity ? 'aberto/fechado' : (c.desvio > 0 ? '+' : '') + Math.round(c.desvio) + ' %'})`}`).join('; ') || '—'} | ${st[r.situacao]} |`; }).join('\n');
+    const comp = caso.medicoes.map((m, i) => { const r = D_.comparar(p, m), b = r.boa ? p.medicoes.indexOf(r.boa) + 1 : 0; return `| T${i + 1} | ${b ? 'B' + b : r.boa ? 'tensão de referência do nó' : '—'} | ${D_.nomeNo(p, m.no)} | ${r.campos.map(c => `${c.rot}: boa ${D_.formatar(c.boa, c.un)} × teste ${D_.formatar(c.medida, c.un)}${c.desvio == null ? '' : ` (${c.desvio === Infinity ? 'aberto/fechado' : (c.desvio > 0 ? '+' : '') + Math.round(c.desvio) + ' %'})`}`).join('; ') || '—'} | ${st[r.situacao]} |`; }).join('\n');
     const usadas = new Set(caso.medicoes.map(m => { const b = D_.comparar(p, m).boa; return b && b.id; }));
     return `# Diagnóstico de uma placa por comparação com uma placa boa
 Você é um técnico experiente em reparo de placas. Compare as medições da placa **boa** (B) com as da placa **com defeito** (T), inclusive as formas de onda dos prints anexados, e proponha a solução.
@@ -178,7 +178,7 @@ const acharNo = (p, nome) => { if (!tx(nome)) return null; const k = chave(nome)
 function lerMedicoes(p, v) {
     return ls(v).map((m, i) => {
         if (!m || typeof m !== 'object') return null; const n = acharNo(p, m.no), r = acharNo(p, m.ref && m.ref.no ? m.ref.no : m.referencia), t = D_.TIPOS_MED[m.tipo] ? m.tipo : /osc|onda/i.test(m.tipo) ? 'osc' : /altern|ca\b/i.test(m.tipo) ? 'tensao_ca' : /diodo/i.test(m.tipo) ? 'diodo' : /resist|contin(uidade)/i.test(m.tipo) ? 'resistencia' : /corrente/i.test(m.tipo) ? 'corrente' : 'tensao';
-        return { id: tx(m.id).replace(/[^\w-]/g, '') || 'q' + (i + 1), ordem: +m.ordem || i + 1, no: n ? n.id : '', noTexto: tx(m.noTexto || m.no), tipo: t, ref: { no: r ? r.id : '', texto: r ? '' : tx(m.ref ? m.ref.texto : m.referencia), x: null, y: null, lado: '' }, condicao: tx(m.condicao), motivo: tx(m.motivo), esperado: tx(m.esperado), se_diferente: tx(m.se_diferente) };
+        return { id: tx(m.id).replace(/[^\w-]/g, '') || 'q' + (i + 1), ordem: +m.ordem || i + 1, no: n ? n.id : '', noTexto: tx(m.noTexto || m.no), tipo: t, ref: { no: r ? r.id : '', texto: r ? '' : tx(m.ref ? m.ref.texto : m.referencia), vcc: r || !m.ref ? '' : tx(m.ref.vcc), x: null, y: null, lado: '' }, condicao: tx(m.condicao), motivo: tx(m.motivo), esperado: tx(m.esperado), se_diferente: tx(m.se_diferente) };
     }).filter(Boolean).sort((a, b) => a.ordem - b.ordem);
 }
 function lerPedido(p, o) {
@@ -204,7 +204,7 @@ function aplicarNos(p, texto, uidFn) {
     comps.forEach(c => { const v = porId.get(c.id); if (v) ls(c.terminais).forEach((t, i) => { const a = v.terminais.find(q => q.nome === tx(t.nome)) || v.terminais[i]; if (a && tx(t.no)) { const k = tx(t.no) + '\u0000' + a.no; votos.set(k, (votos.get(k) || 0) + 1); } }); });
     const nos = new Map(), usados = new Set(), info = new Map(ls(o.nos).filter(Boolean).map(n => [tx(n.nome), n]));
     const nomes = [...new Set([...comps.flatMap(c => ls(c.terminais).map(t => tx(t.no))), ...info.keys()])].filter(Boolean);
-    const criar = (nome, v) => { const i = info.get(nome) || {}; if (v) usados.add(v.id); nos.set(nome, { id: v ? v.id : uidFn('n'), nome, tipo: D_.TIPOS_NO[i.tipo] ? i.tipo : v ? v.tipo : /^(gnd|terra|0v)$/i.test(nome) ? 'terra' : 'sinal', nota: tx(i.nota) || (v ? v.nota : ''), pontos: v ? v.pontos : [] }); };
+    const criar = (nome, v) => { const i = info.get(nome) || {}; if (v) usados.add(v.id); nos.set(nome, { id: v ? v.id : uidFn('n'), nome, tipo: D_.TIPOS_NO[i.tipo] ? i.tipo : v ? v.tipo : /^(gnd|terra|0v)$/i.test(nome) ? 'terra' : 'sinal', nota: tx(i.nota) || (v ? v.nota : ''), pontos: v ? v.pontos : [], vcc: v ? v.vcc || '' : '', vccTol: v ? v.vccTol || '' : '' }); };
     nomes.forEach(n => { const v = p.nos.find(x => x.nome === n); if (v) criar(n, v); });
     [...votos.entries()].sort((a, b) => b[1] - a[1]).forEach(([k]) => { const [n, id] = k.split('\u0000'); if (!nos.has(n) && !usados.has(id)) criar(n, p.nos.find(x => x.id === id)); });
     nomes.forEach(n => { if (!nos.has(n)) criar(n, null); });
@@ -216,7 +216,7 @@ function aplicarNos(p, texto, uidFn) {
         return { id: v ? v.id : uidFn('k'), ref: tx(c.ref) || '?', tipo: D_.TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: tx(c.valor), lado: lado(c.lado), x: cx.x, y: cx.y, w: cx.w, h: cx.h, confianca: 0.9, conferido: false, terminais: ts };
     });
     const medidos = new Set(p.medicoes.flatMap(m => [m.no, m.ref.no]));
-    p.nos.forEach(n => { if (!usados.has(n.id) && (medidos.has(n.id) || (n.pontos || []).length)) nos.set('\u0000' + n.id, n); });
+    p.nos.forEach(n => { if (!usados.has(n.id) && (medidos.has(n.id) || D_.numero(n.vcc) != null || (n.pontos || []).length)) nos.set('\u0000' + n.id, n); });
     p.componentes = novos; p.nos = [...nos.values()];
     return { antes, depois: novos.length, nos: p.nos.length, duvidas: ls(o.duvidas).map(tx).filter(Boolean) };
 }
@@ -224,8 +224,9 @@ function aplicarNos(p, texto, uidFn) {
 /** Sem IA: mede tudo que tem medição boa, primeiro com a placa desligada, depois alimentação e por fim sinais. */
 function pedidoBasico(p) {
     const peso = m => { const n = p.nos.find(x => x.id === m.no) || {}; return (D_.TIPOS_MED[m.tipo].ligada ? 10 : 0) + (n.tipo === 'alimentacao' ? 0 : 1); };
-    const ord = p.medicoes.map((m, i) => ({ m, i })).sort((a, b) => peso(a.m) - peso(b.m) || a.i - b.i);
-    return { formato: 'placas-pedido', origem: 'basico', em: new Date().toISOString(), hipoteses: [], seguranca: [], medicoes: ord.map(({ m }, i) => ({ id: 'q' + (i + 1), ordem: i + 1, no: m.no, noTexto: D_.nomeNo(p, m.no), tipo: m.tipo, ref: Object.assign({}, m.ref), condicao: m.condicao, boaId: m.id, motivo: 'Comparar com a placa boa.', esperado: valores(m), se_diferente: '' })) };
+    const gnd = p.nos.find(n => n.tipo === 'terra'), extra = D_.nosComDC(p).filter(n => !p.medicoes.some(m => m.no === n.id && m.tipo === 'tensao')).map(n => ({ no: n.id, tipo: 'tensao', ref: { no: gnd ? gnd.id : '', texto: gnd ? '' : 'GND', vcc: gnd ? '' : '0', x: null, y: null, lado: '' }, condicao: 'Ligada', valores: { v: n.vcc } }));
+    const ord = [...p.medicoes, ...extra].map((m, i) => ({ m, i })).sort((a, b) => peso(a.m) - peso(b.m) || a.i - b.i);
+    return { formato: 'placas-pedido', origem: 'basico', em: new Date().toISOString(), hipoteses: [], seguranca: [], medicoes: ord.map(({ m }, i) => ({ id: 'q' + (i + 1), ordem: i + 1, no: m.no, noTexto: D_.nomeNo(p, m.no), tipo: m.tipo, ref: Object.assign({}, m.ref), condicao: m.condicao, boaId: m.id || '', motivo: m.id ? 'Comparar com a placa boa.' : 'Comparar com a tensão contínua de referência.', esperado: valores(m), se_diferente: '' })) };
 }
 
 // ---------------------------------------------------------------- envio direto (chave de quem usa)

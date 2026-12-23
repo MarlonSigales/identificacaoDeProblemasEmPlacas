@@ -10,7 +10,7 @@ Desenvolvedor: Marlon Soares Sigales (Laboratório de Instrumentação Agrícola
 1. **Início** — campo "Buscar problema", placas do banco e exemplo pronto.
 2. **Placa e fotos** — frente e verso (cantos achados sozinhos, ajustáveis) e esquemático em imagem ou PDF.
 3. **Nós** — acha resistores, capacitores, diodos e CIs, segue as trilhas dos dois lados e forma os nós. Correção à mão ou com IA.
-4. **Medições da placa boa** — por nó: valor, condição, tolerância, print do osciloscópio e onde estava a referência (outro nó ou ponto marcado na foto).
+4. **Medições da placa boa** — por nó: valor, condição, tolerância, print do osciloscópio e onde estava a referência (outro nó ou ponto marcado na foto). Também aceita só a tensão contínua de referência do nó (ex.: +5V = 5 V).
 5. **Buscar problema** — a IA lê o banco e pede as medições que separam as causas. Dá para seguir sem IA.
 6. **Medir e comparar** — placa boa e placa em teste lado a lado, com o desvio de cada valor.
 7. **Solução** — a IA compara valores e formas de onda e propõe o reparo. A causa confirmada entra nos próximos pedidos.

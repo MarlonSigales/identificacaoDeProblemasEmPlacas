@@ -62,9 +62,23 @@ function medicaoBoa(placa, m) {
     return c.find(x => cond(x.condicao) === cond(m.condicao)) || (c.length === 1 && (!cond(m.condicao) || !cond(c[0].condicao)) ? c[0] : null);
 }
 
+/** Tensão contínua de referência de um nó em relação ao GND: 0 no terra, a informada nos outros, null se não houver. */
+function dcDoNo(placa, id) { const n = placa.nos.find(x => x.id === id); return !n ? null : n.tipo === 'terra' ? 0 : numero(n.vcc); }
+/** Tensão contínua onde está a ponta preta (nó ou ponto fora dos nós). */
+const dcDaRef = (placa, ref) => (ref && ref.no ? dcDoNo(placa, ref.no) : numero(ref && ref.vcc));
+/** Sem medição boa, a tensão contínua informada serve de referência: esperado = nó − ponta preta. */
+function referenciaDC(placa, m) {
+    const k = { tensao: 'v', osc: 'vmed' }[m.tipo], n = placa.nos.find(x => x.id === m.no); if (!k || !n) return null;
+    const a = dcDoNo(placa, m.no), b = dcDaRef(placa, m.ref); if (a == null || b == null || !isFinite(a) || !isFinite(b)) return null;
+    return { nominal: true, no: m.no, tipo: m.tipo, ref: m.ref, condicao: '', valores: { [k]: String(Number((a - b).toPrecision(6))) }, tolerancia: numero(n.vccTol) != null ? numero(n.vccTol) : 5, escala: '', imagem: '', nota: '' };
+}
+/** "5 V" para o nó com tensão contínua de referência; vazio se não houver. Vale para todos os terminais do nó. */
+const textoDC = n => (n && n.tipo !== 'terra' && numero(n.vcc) != null ? formatar(numero(n.vcc), 'V') : '');
+const nosComDC = placa => placa.nos.filter(n => n.tipo !== 'terra' && numero(n.vcc) != null);
+
 /** Desvio entre a placa boa e a em teste, campo a campo. situacao: 'igual' | 'diferente' | 'imagem' (só print) | 'sem-valor' | 'sem-referencia' */
 function comparar(placa, m) {
-    const boa = medicaoBoa(placa, m); if (!boa) return { boa: null, situacao: 'sem-referencia', campos: [], pior: 0 };
+    const boa = medicaoBoa(placa, m) || referenciaDC(placa, m); if (!boa) return { boa: null, situacao: 'sem-referencia', campos: [], pior: 0 };
     const tol = numero(boa.tolerancia) != null ? numero(boa.tolerancia) : 10;
     // piso: desvio de poucos milivolts em torno de zero não é defeito
     const piso = { v: 0.1, vpp: 0.05, vmed: 0.1, freq: 1, ciclo: 5, r: 1, i: 0.002 };
@@ -81,14 +95,14 @@ function comparar(placa, m) {
 }
 
 const nomeNo = (placa, id) => { const n = placa.nos.find(x => x.id === id); return n ? n.nome : '?'; };
-const textoRef = (placa, ref) => (ref && ref.no ? nomeNo(placa, ref.no) : '') + (ref && ref.texto ? (ref.no ? ' — ' : '') + ref.texto : '') || (ref && ref.x != null ? 'ponto marcado na foto' : 'não informada');
+const textoRef = (placa, ref) => ((ref && ref.no ? nomeNo(placa, ref.no) : '') + (ref && ref.texto ? (ref.no ? ' — ' : '') + ref.texto : '') || (ref && ref.x != null ? 'ponto marcado na foto' : 'não informada')) + (ref && !ref.no && numero(ref.vcc) != null ? ` (${formatar(numero(ref.vcc), 'V')} CC)` : '');
 /** Terminais de um nó: [{c, t}] */
 const terminaisDo = (placa, id) => placa.componentes.flatMap(c => c.terminais.filter(t => t.no === id).map(t => ({ c, t })));
 const textoTerminais = (placa, id) => terminaisDo(placa, id).map(({ c, t }) => `${c.ref}.${t.nome}`).join(', ');
 
 /** Passa o resultado da visão para a placa, com ids. Mantém nome/tipo/medições dos nós que continuam no mesmo lugar. */
 function aplicarDeteccao(placa, r) {
-    const ex = placa.nos.length && placa.largura ? placa.largura : r.largura, k = r.largura / ex, medidos = new Set([...placa.medicoes.map(m => m.no), ...placa.medicoes.map(m => m.ref.no)].filter(Boolean));
+    const ex = placa.nos.length && placa.largura ? placa.largura : r.largura, k = r.largura / ex, medidos = new Set([...placa.medicoes.map(m => m.no), ...placa.medicoes.map(m => m.ref.no), ...nosComDC(placa).map(n => n.id)].filter(Boolean));
     const antigos = placa.nos.map(n => ({ n, pts: pontosDoNo(placa, n).map(p => ({ x: p.x * k, y: p.y * k, lado: p.lado })) }));
     const compAnt = placa.componentes;
     const pontosNovos = r.nos.map((n, i) => [...r.componentes.flatMap(c => c.terminais.filter(t => t.no === i)), ...n.pontos]);
@@ -97,7 +111,7 @@ function aplicarDeteccao(placa, r) {
         let melhor = null, mv = 0;
         for (const a of antigos) { if (usados.has(a.n.id)) continue; const v = a.pts.filter(p => pontosNovos[i].some(q => q.lado === p.lado && Math.hypot(p.x - q.x, p.y - q.y) < r.largura * 0.012)).length; if (v > mv) { mv = v; melhor = a.n; } }
         if (melhor) { usados.add(melhor.id); return Object.assign({}, melhor, { pontos: n.pontos }); }
-        return { id: uid('n'), nome: n.nome, tipo: n.tipo, pontos: n.pontos, nota: '' };
+        return { id: uid('n'), nome: n.nome, tipo: n.tipo, pontos: n.pontos, nota: '', vcc: '', vccTol: '' };
     });
     // nó com medição que sumiu na nova leitura continua, para não perder o banco
     antigos.forEach(a => { if (!usados.has(a.n.id) && medidos.has(a.n.id)) nos.push(Object.assign({}, a.n, { pontos: a.pts.slice(0, 1) })); });
@@ -116,7 +130,7 @@ function pontosDoNo(placa, n) { return [...terminaisDo(placa, n.id).map(({ c, t 
 function unirNos(placa, casos, fica, sai) {
     if (fica === sai) return; const a = placa.nos.find(n => n.id === fica), b = placa.nos.find(n => n.id === sai); if (!a || !b) return;
     placa.componentes.forEach(c => c.terminais.forEach(t => { if (t.no === sai) t.no = fica; }));
-    a.pontos = [...(a.pontos || []), ...(b.pontos || [])];
+    a.pontos = [...(a.pontos || []), ...(b.pontos || [])]; if (numero(a.vcc) == null && numero(b.vcc) != null) { a.vcc = b.vcc; a.vccTol = b.vccTol; }
     if (a.tipo === 'sinal' && b.tipo !== 'sinal') { a.tipo = b.tipo; if (/^N\d+$/.test(a.nome)) a.nome = b.nome; }
     const troca = m => { if (m.no === sai) m.no = fica; if (m.ref && m.ref.no === sai) m.ref.no = fica; };
     placa.medicoes.forEach(troca); casos.forEach(c => { c.medicoes.forEach(troca); if (c.pedido) c.pedido.medicoes.forEach(troca); });
@@ -135,7 +149,7 @@ function normalizarPlaca(o) {
     for (const l of ['frente', 'verso']) { const f = o.fotos && o.fotos[l]; if (f && f.img) p.fotos[l] = { img: id(f.img), reta: id(f.reta), w: num(f.w), h: num(f.h), auto: !!f.auto, cantos: arr(f.cantos).slice(0, 4).map(c => [num(c && c[0]), num(c && c[1])]) }; }
     p.esquematicos = arr(o.esquematicos).map(e => ({ img: id(e.img), nome: s(e.nome) }));
     const lado = v => (v === 'verso' ? 'verso' : 'frente');
-    p.nos = arr(o.nos).map(n => ({ id: id(n.id), nome: s(n.nome), tipo: TIPOS_NO[n.tipo] ? n.tipo : 'sinal', nota: s(n.nota), pontos: arr(n.pontos).map(q => ({ x: num(q.x), y: num(q.y), lado: lado(q.lado) })) })).filter(n => n.id);
+    p.nos = arr(o.nos).map(n => ({ id: id(n.id), nome: s(n.nome), tipo: TIPOS_NO[n.tipo] ? n.tipo : 'sinal', nota: s(n.nota), vcc: s(n.vcc), vccTol: s(n.vccTol), pontos: arr(n.pontos).map(q => ({ x: num(q.x), y: num(q.y), lado: lado(q.lado) })) })).filter(n => n.id);
     const ids = new Set(p.nos.map(n => n.id));
     p.componentes = arr(o.componentes).map(c => ({ id: id(c.id) || uid('k'), ref: s(c.ref), tipo: TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: s(c.valor), lado: lado(c.lado), x: num(c.x), y: num(c.y), w: num(c.w), h: num(c.h), confianca: num(c.confianca), conferido: !!c.conferido,
         terminais: arr(c.terminais).filter(t => ids.has(id(t.no))).map(t => ({ nome: s(t.nome), x: num(t.x), y: num(t.y), lado: lado(t.lado), no: id(t.no) })) }));
@@ -145,7 +159,7 @@ function normalizarPlaca(o) {
 function normalizarMedicao(m, ids) {
     const s = v => (v == null ? '' : String(v)), id = v => s(v).replace(/[^\w-]/g, ''); if (!m || !ids.has(id(m.no)) || !TIPOS_MED[m.tipo]) return null;
     const r = m.ref || {}, v = {}; TIPOS_MED[m.tipo].campos.forEach(([k]) => { if (m.valores && m.valores[k] != null) v[k] = s(m.valores[k]); });
-    return novaMedicao(id(m.no), { id: id(m.id) || uid('m'), tipo: m.tipo, boaId: id(m.boaId), ref: { no: ids.has(id(r.no)) ? id(r.no) : '', texto: s(r.texto), x: r.x == null || !isFinite(+r.x) ? null : +r.x, y: r.y == null || !isFinite(+r.y) ? null : +r.y, lado: r.lado === 'verso' ? 'verso' : r.lado ? 'frente' : '' }, condicao: s(m.condicao), valores: v, tolerancia: numero(m.tolerancia) != null ? numero(m.tolerancia) : 10, escala: s(m.escala), imagem: id(m.imagem), nota: s(m.nota), motivo: s(m.motivo), pedido: id(m.pedido) });
+    return novaMedicao(id(m.no), { id: id(m.id) || uid('m'), tipo: m.tipo, boaId: id(m.boaId), ref: { no: ids.has(id(r.no)) ? id(r.no) : '', texto: s(r.texto), vcc: s(r.vcc), x: r.x == null || !isFinite(+r.x) ? null : +r.x, y: r.y == null || !isFinite(+r.y) ? null : +r.y, lado: r.lado === 'verso' ? 'verso' : r.lado ? 'frente' : '' }, condicao: s(m.condicao), valores: v, tolerancia: numero(m.tolerancia) != null ? numero(m.tolerancia) : 10, escala: s(m.escala), imagem: id(m.imagem), nota: s(m.nota), motivo: s(m.motivo), pedido: id(m.pedido) });
 }
 function normalizarCaso(o, placa) {
     const s = v => (v == null ? '' : String(v)), id = v => s(v).replace(/[^\w-]/g, ''); if (!o || o.formato !== 'placas-caso' || !id(o.id) || id(o.placaId) !== placa.id) throw new Error('Registro de caso inválido no arquivo.');
@@ -179,4 +193,4 @@ const Banco = {
     chavesImagens() { return this.op('imagens', 'readonly', s => s.getAllKeys()); }
 };
 
-if (typeof module !== 'undefined') module.exports = { novaPlaca, novoCaso, novaMedicao, numero, formatar, comparar, medicaoBoa, aplicarDeteccao, unirNos, limparNos, nomeLivre, normalizarPlaca, normalizarCaso, pontosDoNo, terminaisDo, textoTerminais, textoRef, nomeNo, imagensDaPlaca, TIPOS_MED, TIPOS_NO, TIPOS_COMP };
+if (typeof module !== 'undefined') module.exports = { referenciaDC, nosComDC, dcDoNo, novaPlaca, novoCaso, novaMedicao, numero, formatar, comparar, medicaoBoa, aplicarDeteccao, unirNos, limparNos, nomeLivre, normalizarPlaca, normalizarCaso, pontosDoNo, terminaisDo, textoTerminais, textoRef, nomeNo, imagensDaPlaca, TIPOS_MED, TIPOS_NO, TIPOS_COMP };

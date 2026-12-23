@@ -7,6 +7,7 @@ Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de refer�
 - Mesma identidade visual e mesmo fluxo de etapas dos outros apps. Só o símbolo do Laboratório de Instrumentação Agrícola.
 - Ícones em SVG, nunca emoji. 100% no navegador, sem servidor e sem CDN (terceiros em lib/ com a licença).
 - Só comparar medições de mesmo nó, mesmo tipo e mesma referência.
+- Um nó tem uma única tensão contínua de referência; todos os terminais dele a seguem.
 - Texto vindo do usuário, de arquivo ou da IA sempre por esc(). Chave de API nunca no banco, no arquivo nem na nuvem.
 - Todo arquivo novo começa com a linha de direitos autorais. Trocar o ?v= ao publicar.
 - Testar em 360, 768, 1024 e 1920 px. Rodar node tests/testes.js antes de publicar.
@@ -19,6 +20,7 @@ Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de refer�
 5 [resolvido 22/12/2026] Buscar problema: pedido de medições pela IA (ou lista básica sem IA).
 6 [resolvido 22/12/2026] Medição da placa com defeito, comparação lado a lado e solução pela IA; causa confirmada realimenta os pedidos.
 7 [resolvido 22/12/2026] Relatório e exemplo completo (fonte de 5 V com D2 aberto).
+15 [resolvido 22/12/2026] Tensão contínua de referência por nó, igual em todos os terminais dele (com tolerância) e no ponto da ponta preta fora do GND: sem medição da placa boa, o esperado é nó − referência; vai nos pedidos à IA e no relatório.
 
 === O QUE FALTA
 8 [fazer] Testar com fotos de placas do laboratório e ajustar o reconhecimento (as fotos de teste foram de terceiros, só da frente).
@@ -30,7 +32,7 @@ Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de refer�
 14 [futuro] Missões e medalhas como na Central; incluir na Central de Aplicativos.
 
 === QA (22/12/2026)
-- node tests/testes.js: 17 de 17. Placa sintética verde, azul e vermelha: 12 de 12 componentes e 7 de 7 nós.
+- node tests/testes.js: 18 de 18. Placa sintética verde, azul e vermelha: 12 de 12 componentes e 7 de 7 nós.
 - Fotos reais (frente, sem verso; contagem a olho): placa azul densa, cerca de 17 de 28 componentes de dois terminais;
   placa azul pequena, 1 de 5; duas de máscara preta, quase só os capacitores marrons. Nessas, corrigir à mão ou pela IA.
 - Playwright: fluxo inteiro com foto real, PDF, API simulada, MEGA simulado, exportar/importar e abertura do disco, sem erro de JavaScript;
