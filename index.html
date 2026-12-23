@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!-- © 2026 Identificação de Problemas em Placas — Marlon Soares Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE). -->
+<html lang="pt-BR" spellcheck="true">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Acha o defeito de placas eletrônicas por comparação com uma placa boa: nós reconhecidos na foto, banco de medições com prints do osciloscópio e diagnóstico com IA.">
+    <title>Identificação de Problemas em Placas</title>
+    <link rel="icon" type="image/png" href="img/icone-instagri.png">
+    <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
+    <link rel="stylesheet" href="css/style.css?v=20261222a">
+    <link rel="stylesheet" href="css/placas.css?v=20261222a">
+</head>
+<body>
+<header class="topbar">
+    <button type="button" class="sidebar-toggle" data-acao="menu" aria-label="Abrir o menu de etapas" aria-expanded="false" aria-controls="sidebar"></button>
+    <a href="#inicio" class="topbar-marca" title="Início"><img src="img/logo-instagri.png" alt="" height="36"><span>Problemas em Placas</span></a>
+    <span class="topbar-projeto" id="topo-placa"></span>
+    <span class="topbar-selo" id="topo-selo" title="O banco fica neste navegador; use Exportar ou a nuvem da equipe para levar a outro computador">guardado no navegador</span>
+    <button type="button" class="btn btn-primary topbar-zip" data-acao="ir-buscar" title="Buscar o problema de uma placa com defeito"></button>
+</header>
+<div class="app-corpo">
+    <aside class="sidebar" id="sidebar">
+        <nav id="etapas" aria-label="Etapas"></nav>
+        <div class="sidebar-arquivo">
+            <span class="sidebar-arquivo-rotulo">Banco de placas</span>
+            <button type="button" class="sidebar-arquivo-btn" data-acao="exportar-tudo" id="btn-exportar"></button>
+            <label class="sidebar-arquivo-link" id="lbl-importar"><span></span><input type="file" data-arquivo="importar" accept=".json,application/json" hidden></label>
+        </div>
+    </aside>
+    <div class="sidebar-fundo" data-acao="fechar-menu"></div>
+    <div class="app-conteudo">
+        <main id="conteudo" class="main-content container" tabindex="-1"></main>
+        <div class="etapa-nav" id="etapa-nav"></div>
+        <footer class="footer"><div class="container">
+            <div class="footer-logos"><img src="img/logo-instagri.png" alt="Laboratório de Instrumentação Agrícola — UFPel" height="64"></div>
+            <p>&copy; 2026 Identificação de Problemas em Placas</p>
+            <p class="footer-credits">Ferramenta de apoio ao reparo: confira os nós e o diagnóstico com o multímetro antes de trocar componentes.</p>
+            <p class="footer-credits"><strong>Desenvolvedor:</strong> Marlon Soares Sigales<br>Laboratório de Instrumentação Agrícola · Engenharia Agrícola · Centro de Engenharias · UFPel</p>
+            <p class="footer-credits">© 2026 Marlon Soares Sigales. Todos os direitos reservados: copiar, reproduzir ou alterar o código exige autorização do autor.</p>
+        </div></footer>
+    </div>
+</div>
+<div id="aviso" class="aviso-flutuante" role="status" aria-live="polite"></div>
+<script src="lib/jszip.min.js"></script>
+<script src="js/icones.js?v=20261222a"></script>
+<script src="js/visao.js?v=20261222a"></script>
+<script src="js/dados.js?v=20261222a"></script>
+<script src="js/ia.js?v=20261222a"></script>
+<script src="js/mapa.js?v=20261222a"></script>
+<script src="js/nuvem.js?v=20261222a"></script>
+<script src="js/placa-exemplo.js?v=20261222a"></script>
+<script src="js/exemplo.js?v=20261222a"></script>
+<script src="js/app.js?v=20261222a"></script>
+</body>
+</html>

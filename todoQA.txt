@@ -1,0 +1,37 @@
+TODO / QA — Identificação de Problemas em Placas
+© 2026 Marlon Soares Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+Marcadores: [fazer] [futuro] [resolvido dd/mm/aaaa] [rejeitado]
+Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de referência).
+
+=== DIRETRIZES PERMANENTES
+- Mesma identidade visual e mesmo fluxo de etapas dos outros apps. Só o símbolo do Laboratório de Instrumentação Agrícola.
+- Ícones em SVG, nunca emoji. 100% no navegador, sem servidor e sem CDN (terceiros em lib/ com a licença).
+- Só comparar medições de mesmo nó, mesmo tipo e mesma referência.
+- Texto vindo do usuário, de arquivo ou da IA sempre por esc(). Chave de API nunca no banco, no arquivo nem na nuvem.
+- Todo arquivo novo começa com a linha de direitos autorais. Trocar o ?v= ao publicar.
+- Testar em 360, 768, 1024 e 1920 px. Rodar node tests/testes.js antes de publicar.
+
+=== O QUE FOI FEITO
+1 [resolvido 22/12/2026] Fotos de frente e verso: cantos automáticos, correção de perspectiva, alinhamento dos dois lados; esquemático em imagem ou PDF.
+2 [resolvido 22/12/2026] Nós automáticos por resistores, capacitores e diodos (e CIs), com edição manual, desfazer e conferência pela IA.
+3 [resolvido 22/12/2026] Medições da placa boa por nó, com print do osciloscópio e lugar da referência.
+4 [resolvido 22/12/2026] Banco: IndexedDB, exportar/importar .json e nuvem MEGA da equipe.
+5 [resolvido 22/12/2026] Buscar problema: pedido de medições pela IA (ou lista básica sem IA).
+6 [resolvido 22/12/2026] Medição da placa com defeito, comparação lado a lado e solução pela IA; causa confirmada realimenta os pedidos.
+7 [resolvido 22/12/2026] Relatório e exemplo completo (fonte de 5 V com D2 aberto).
+
+=== O QUE FALTA
+8 [fazer] Testar com fotos de placas do laboratório e ajustar o reconhecimento (as fotos de teste foram de terceiros, só da frente).
+9 [fazer] Testar com conta MEGA real e com chave de API real (aqui os dois foram simulados).
+10 [fazer] Ligar o GitHub Pages do repositório e conferir no celular.
+11 [futuro] Achar mais resistores pequenos e melhorar em máscara preta.
+12 [futuro] Importar netlist do KiCad/EasyEDA no lugar da foto do esquemático.
+13 [futuro] Ler a curva direto do print do osciloscópio e sobrepor placa boa e placa em teste.
+14 [futuro] Missões e medalhas como na Central; incluir na Central de Aplicativos.
+
+=== QA (22/12/2026)
+- node tests/testes.js: 17 de 17. Placa sintética verde, azul e vermelha: 12 de 12 componentes e 7 de 7 nós.
+- Fotos reais (frente, sem verso; contagem a olho): placa azul densa, cerca de 17 de 28 componentes de dois terminais;
+  placa azul pequena, 1 de 5; duas de máscara preta, quase só os capacitores marrons. Nessas, corrigir à mão ou pela IA.
+- Playwright: fluxo inteiro com foto real, PDF, API simulada, MEGA simulado, exportar/importar e abertura do disco, sem erro de JavaScript;
+  sem estouro horizontal em 360, 768, 1024 e 1920 px.
