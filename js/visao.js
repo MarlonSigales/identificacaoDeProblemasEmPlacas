@@ -9,7 +9,7 @@
  */
 'use strict';
 
-function criarVisao() {
+function criarVisao(ENC) {
     const lim = (v, a, b) => (v < a ? a : v > b ? b : v);
 
     // ---------------------------------------------------------------- geometria
@@ -288,11 +288,14 @@ function criarVisao() {
         // tira ruído: maioria 3x3
         const t2 = new Uint8Array(n);
         for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; t2[i] = mask[i] && tri[i - w - 1] + tri[i - w] + tri[i - w + 1] + tri[i - 1] + tri[i] + tri[i + 1] + tri[i + w - 1] + tri[i + w] + tri[i + w + 1] > 4 ? 1 : 0; }
-        const T = rotular(t2, w, h, Math.max(12, (pxmm * 0.6) ** 2));
+        const t3 = pxmm >= 18 ? fechar(t2, w, h, 1) : t2; for (let i = 0; i < n; i++) if (t3[i] && !t2[i] && !mask[i]) t3[i] = 0; // falha de 1 ou 2 px não corta a trilha
+        const T = rotular(t3, w, h, Math.max(12, (pxmm * 0.6) ** 2));
         // corpos: o que não é máscara nem ilha
         for (let i = 0; i < n; i++) if (corpoClaro[P.rot[i]]) pads[i] = 0;
         const C = corposDe();
         C.reg.forEach((r, k) => { if (r && (r.x0 < 3 || r.y0 < 3 || r.x1 > w - 4 || r.y1 > h - 4) && r.n < 0.3 * (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)) C.reg[k] = null; }); // bancada aparecendo nos cantos
+        const rm = new Uint8Array(n); for (let i = 0; i < n; i++) rm[i] = !mask[i] && !P.rot[i] && !C.rot[i] && L[i] > 60 ? 1 : 0; // serigrafia
+        const riscos = rotular(rm, w, h, 6);
         // pedaços da mesma solda (reflexos escuros partem a ilha)
         const g = P.reg.map((_, i) => i), rz = i => { while (g[i] !== i) i = g[i]; return i; }, vao = Math.max(1, Math.round(pxmm * 0.1)), cz = new Map();
         for (let y = 0; y < h - vao - 1; y++) for (let x = 0; x < w - vao - 1; x++) { const i = y * w + x, p = P.rot[i]; if (!p || corpoClaro[p]) continue; for (const d of [1, w]) if (P.rot[i + d] !== p) for (let k = 1; k <= vao + 1; k++) { const q = P.rot[i + d * k]; if (q && q !== p && !corpoClaro[q]) { const c = Math.min(p, q) * 65536 + Math.max(p, q); cz.set(c, (cz.get(c) || 0) + 1); break; } } }
@@ -301,7 +304,8 @@ function criarVisao() {
         P.reg.forEach((r, i) => { if (!r) return; const q = dados[grupo[i]] || (dados[grupo[i]] = { n: 0, sx: 0, sy: 0, x0: 1e9, y0: 1e9, x1: 0, y1: 0 }); q.n += r.n; q.sx += r.cx * r.n; q.sy += r.cy * r.n; q.x0 = Math.min(q.x0, r.x0); q.y0 = Math.min(q.y0, r.y0); q.x1 = Math.max(q.x1, r.x1); q.y1 = Math.max(q.y1, r.y1); });
         for (let i = 0; i < n; i++) if (P.rot[i]) P.rot[i] = grupo[P.rot[i]];
         P.reg = P.reg.map((r, i) => { const q = dados[i]; return q ? { id: i, n: q.n, x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, cx: q.sx / q.n, cy: q.sy / q.n } : null; });
-        return { w, h, L, A, B, mask, P, T, C, corpoClaro, pxmm, colorida, matiz: ang * 180 / Math.PI, separacao: ot.separacao, Lm };
+        const corpoEhClaro = k => { let s = 0, m = 0; const r = C.reg[k]; for (let y = r.y0; y <= r.y1; y += 2) for (let x = r.x0; x <= r.x1; x += 2) if (C.rot[y * w + x] === k) { s += L[y * w + x]; m++; } return !m || s / m > 42; };
+        return { w, h, L, A, B, mask, P, T, C, riscos, corpoEhClaro, corpoClaro, pxmm, colorida, matiz: ang * 180 / Math.PI, separacao: ot.separacao, Lm };
     }
 
     /** Eixos principais de uma região rotulada. */
@@ -343,8 +347,73 @@ function criarVisao() {
     }
 
     // ---------------------------------------------------------------- os dois lados juntos
-    /** @returns { componentes, nos, avisos, largura, altura } — coordenadas da placa endireitada (frente) */
-    function detectar(frente, verso, opt = {}) {
+    /**
+     * Trilha que some embaixo de um corpo e reaparece do outro lado, na mesma linha, é a mesma trilha.
+     * Exige: os dois trechos encostam no corpo, apontam um para o outro (até ~14°), têm largura parecida e o trecho escondido não
+     * passa por nenhum pad ou ilha, deste lado ou do outro. Com "riscos", faz o mesmo para trilha cortada por serigrafia.
+     */
+    function ligarPorBaixo(S, outro, unir, pxmm, riscos) {
+        const { w, h } = S, REG = riscos || S.C, CR = REG.rot, TR = S.T.rot, PR = S.P.rot, alc = Math.max(3, Math.round(pxmm * (riscos ? 0.12 : 0.55))), out = [], porCorpo = new Map();
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x, c = CR[i]; if (!c || !REG.reg[c]) continue;
+            for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                if (CR[i + dx + dy * w] === c) continue;
+                for (let k = 1; k <= alc; k++) { const X = x + dx * k, Y = y + dy * k; if (X < 0 || Y < 0 || X >= w || Y >= h) break; const j = Y * w + X; if (PR[j] || (CR[j] && CR[j] !== c)) break; if (TR[j]) { let m = porCorpo.get(c); if (!m) porCorpo.set(c, m = new Map()); const q = TR[j] + ',' + dx + ',' + dy; if (!m.has(q)) m.set(q, { t: TR[j], dx, dy, pts: [] }); m.get(q).pts.push([X, Y]); break; } }
+            }
+        }
+        for (const [c, m] of porCorpo) {
+            const toques = [];
+            for (const g of m.values()) { // cada trecho contínuo de contato é uma trilha entrando (plano de cobre, largo, fica fora)
+                const eixo = g.dx ? 1 : 0; g.pts.sort((a, b) => a[eixo] - b[eixo]); let ini = 0;
+                for (let k = 1; k <= g.pts.length; k++) if (k === g.pts.length || g.pts[k][eixo] - g.pts[k - 1][eixo] > 2) {
+                    const l = g.pts.slice(ini, k), larg = l[l.length - 1][eixo] - l[0][eixo] + 1; ini = k; if (larg < pxmm * 0.08 || larg > pxmm * 2.6) continue;
+                    const x = l.reduce((s, p) => s + p[0], 0) / l.length, y = l.reduce((s, p) => s + p[1], 0) / l.length;
+                    // direção: centro da trilha um pouco mais para fora
+                    let sx = 0, sy = 0, n = 0; const R = Math.max(larg * 1.1, pxmm * 0.7), dist = Math.max(larg * 1.2, pxmm * 0.9);
+                    const cx = x + g.dx * dist, cy = y + g.dy * dist; for (let Y = Math.max(0, Math.round(cy - (g.dy ? 1 : R))); Y <= Math.min(h - 1, cy + (g.dy ? 1 : R)); Y++) for (let X = Math.max(0, Math.round(cx - (g.dx ? 1 : R))); X <= Math.min(w - 1, cx + (g.dx ? 1 : R)); X++) if (TR[Y * w + X] === g.t) { sx += X; sy += Y; n++; }
+                    if (!n || n > 3 * larg * 2.2) continue; const ux = x - sx / n, uy = y - sy / n, q = Math.hypot(ux, uy); if (q < 1) continue; toques.push({ t: g.t, x, y, larg, ux: ux / q, uy: uy / q });
+                }
+            }
+            const ilha = (Q, i) => { const k = Q.P.rot[i]; return k && Q.eP[k] >= 0; };
+            const cruzaIlha = (A, B) => { const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy), nx = -dy / d, ny = dx / d, m = Math.max(A.larg, B.larg) / 2 + pxmm * 0.05; for (let a = 0; a <= d; a++) for (let b = -m; b <= m; b++) { const x = Math.round(A.x + dx * a / d + nx * b), y = Math.round(A.y + dy * a / d + ny * b); if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = y * w + x; if (ilha(S, i) || (outro && !riscos && ilha(outro, i))) return true; } return false; };
+            const pares = [];
+            for (let a = 0; a < toques.length; a++) for (let b = a + 1; b < toques.length; b++) {
+                const A = toques[a], B = toques[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy); if (d < (riscos ? 1 : pxmm * 0.4) || (riscos && d > pxmm * 1.2) || A.t === B.t) continue;
+                const ca = (A.ux * dx + A.uy * dy) / d, cb = -(B.ux * dx + B.uy * dy) / d, folga = 0.97 - Math.min(0.03, 0.5 / d); if (ca < folga || cb < folga || Math.max(A.larg, B.larg) > 1.9 * Math.min(A.larg, B.larg) + 2) continue;
+                if (cruzaIlha(A, B)) continue;
+                pares.push([2 - ca - cb, a, b]);
+            }
+            const usado = new Set(); pares.sort((p, q) => p[0] - q[0]).forEach(([, a, b]) => { if (usado.has(a) || usado.has(b)) return; usado.add(a); usado.add(b); const A = toques[a], B = toques[b]; unir(S.eT[A.t], S.eT[B.t]); out.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, lado: S.nome, corpo: c, el: S.eT[A.t] }); });
+        }
+        return out;
+    }
+    /** Onde a trilha pode trocar de camada numa via coberta: furinho redondo dentro do cobre ou ponta de trilha que não termina em ilha. */
+    function possiveisVias(S, pxmm) {
+        const { w, h } = S, TR = S.T.rot, out = [], inv = new Uint8Array(w * h); for (let i = 0; i < inv.length; i++) inv[i] = !TR[i] && !S.P.rot[i] ? 1 : 0; const F = rotular(inv, w, h, 1);
+        F.reg.forEach(r => { if (!r) return; const a = r.x1 - r.x0 + 1, b = r.y1 - r.y0 + 1, d = Math.max(a, b); if (d < 2 || d < pxmm * 0.1 || d > pxmm * 0.8 || d > 1.6 * Math.min(a, b) || r.n / (a * b) < 0.6 || r.x0 < 1 || r.x1 > w - 2) return; const y = Math.round(r.cy), t = TR[y * w + r.x0 - 1], u = TR[y * w + r.x1 + 1]; if (t && t === u) out.push({ x: r.cx, y: r.cy, t, furo: true }); });
+        const R = Math.max(5, Math.round(pxmm * 0.95)), N = 40, cs = Array.from({ length: N }, (_, k) => [Math.round(R * Math.cos(2 * Math.PI * k / N)), Math.round(R * Math.sin(2 * Math.PI * k / N))]), pontas = [];
+        for (let y = R + 1; y < h - R - 1; y += 2) for (let x = R + 1; x < w - R - 1; x += 2) {
+            const i = y * w + x, t = TR[i]; if (!t) continue; let arcos = 0, n = 0, ant = TR[i + cs[N - 1][0] + cs[N - 1][1] * w] === t, ilha = false; const v = [];
+            for (const [dx, dy] of cs) { const j = i + dx + dy * w, k = TR[j] === t; if (S.P.rot[j]) ilha = true; if (k) { n++; v.push([dx, dy]); if (!ant) arcos++; } ant = k; } if (ilha || arcos !== 1 || n > N * 0.3) continue;
+            let sx = 0, sy = 0; v.forEach(q => { sx += q[0]; sy += q[1]; }); const q = Math.hypot(sx, sy) || 1, ux = -sx / q, uy = -sy / q; let e = 0; while (e < R && TR[Math.round(y + uy * (e + 1)) * w + Math.round(x + ux * (e + 1))] === t) e++; if (S.P.rot[Math.round(y + uy * Math.min(R, e + 3)) * w + Math.round(x + ux * Math.min(R, e + 3))] || e > R * 0.75) continue; pontas.push({ x: x + ux * e * 0.4, y: y + uy * e * 0.4, t });
+        }
+        while (pontas.length) { const a = pontas.pop(), g = [a]; for (let i = pontas.length - 1; i >= 0; i--) if (pontas[i].t === a.t && Math.hypot(pontas[i].x - a.x, pontas[i].y - a.y) < R) g.push(...pontas.splice(i, 1)); out.push({ x: g.reduce((s, p) => s + p.x, 0) / g.length, y: g.reduce((s, p) => s + p.y, 0) / g.length, t: a.t }); }
+        return out;
+    }
+    /** Via coberta: os dois lados mostram sinal de via no mesmo lugar. Trocou de camada, continua a mesma trilha. */
+    function ligarVias(F, V, unir, pxmm) {
+        const a = possiveisVias(F, pxmm), b = possiveisVias(V, pxmm), out = [], pares = []; a.forEach((p, i) => b.forEach((q, j) => { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < pxmm * 0.6) pares.push([d, i, j]); })); const ui = new Set(), uj = new Set();
+        pares.sort((x, y) => x[0] - y[0]).forEach(([, i, j]) => { if (ui.has(i) || uj.has(j)) return; ui.add(i); uj.add(j); unir(F.eT[a[i].t], V.eT[b[j].t]); out.push({ x: (a[i].x + b[j].x) / 2, y: (a[i].y + b[j].y) / 2 }); }); return out;
+    }
+    /** Elemento (ilha ou trilha) no lugar de um pino, ou -1. */
+    function elementoEm(S, p, pxmm) {
+        const { w, h } = S, mw = Math.max(2, p.w * 0.5), mh = Math.max(2, p.h * 0.5), v = new Map(); void pxmm;
+        for (let y = Math.max(0, Math.round(p.y - mh)); y <= Math.min(h - 1, p.y + mh); y++) for (let x = Math.max(0, Math.round(p.x - mw)); x <= Math.min(w - 1, p.x + mw); x++) { const i = y * w + x, e = S.P.rot[i] ? S.eP[S.P.rot[i]] : -1, t = S.T.rot[i] ? S.eT[S.T.rot[i]] : -1; if (e >= 0) v.set(e, (v.get(e) || 0) + 3); else if (t >= 0) v.set(t, (v.get(t) || 0) + 1); }
+        const m = [...v.entries()].sort((a, b) => b[1] - a[1])[0]; return m && m[1] > 0.12 * 4 * mw * mh ? m[0] : -1;
+    }
+
+    /** Segmenta os dois lados e junta ilhas e trilhas em elementos ligados. */
+    function analisar(frente, verso, opt = {}) {
         const lados = { frente: segmentar(frente, opt) }; if (verso) lados.verso = segmentar(verso, Object.assign({}, opt, { sensibilidade: opt.sensibilidadeVerso != null ? opt.sensibilidadeVerso : opt.sensibilidade }));
         const pxmm = opt.pxmm || 20, w = frente.w, h = frente.h, avisos = [];
         // conjuntos: cada ilha e cada trecho de trilha é um elemento
@@ -369,6 +438,16 @@ function criarVisao() {
             const raio = Math.min(a.x1 - a.x0, a.y1 - a.y0) / 2 + folga;
             V.P.reg.forEach((b, j) => { if (b && V.eP[j] >= 0 && Math.hypot(b.cx - a.cx, b.cy - a.cy) < Math.min(raio, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 + folga) * 0.7) unir(F.eP[i], V.eP[j]); });
         });
+
+        const vias = V ? ligarVias(F, V, unir, pxmm) : [];
+        const porBaixo = Object.values(lados).flatMap(S => { ligarPorBaixo(S, null, unir, pxmm, S.riscos); return ligarPorBaixo(S, S === F ? V : F, unir, pxmm); });
+        return { lados, F, V, vias, porBaixo, raiz, novo, unir, avisos, pxmm, w, h };
+    }
+
+    /** @returns { componentes, nos, porBaixo, avisos, largura, altura } — coordenadas da placa endireitada (frente) */
+    function detectar(frente, verso, opt = {}) {
+        const { lados, F, V, vias, porBaixo, raiz, novo, avisos, pxmm, w, h } = analisar(frente, verso, opt);
+
 
         const comps = [], usadas = new Set();
         const ponto = (S, i) => { const r = S.P.reg[i]; return { x: r.cx, y: r.cy, lado: S.nome, el: S.eP[i], area: r.n, chave: S.nome + i }; };
@@ -396,6 +475,8 @@ function criarVisao() {
                     outroLado.P.reg.forEach((r, i) => { if (!r || outroLado.eP[i] < 0) return; const X = r.cx - c.cx, Y = r.cy - c.cy, s = Math.abs(X * e.ux + Y * e.uy), t = Math.abs(-X * e.uy + Y * e.ux); if (s < e.comp * 0.5 + Math.min(e.comp * 0.8, pxmm * 6) && t < e.larg * 0.6 && r.n > (pxmm * 0.8) ** 2) fora.push(ponto(outroLado, i)); });
                     if (fora.length === 2 || (fora.length > 2 && fora.length <= 64)) ts = fora;
                 }
+                // CI de que só o corpo aparece (pinos finos demais): entra sem terminais, para receber o footprint
+                if (ts.length < 2 && !naBorda && area > 6 && area < 260 && c.n / ((c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1)) > 0.86 && Math.max(c.x1 - c.x0, c.y1 - c.y0) < 6 * Math.min(c.x1 - c.x0, c.y1 - c.y0) && !S.corpoEhClaro(ci)) { comps.push(Object.assign(base, { tipo: 'U', confianca: 0.3, corpo: ci, terminais: [] })); return; }
                 if (ts.length < 2) { if (naBorda || area < 1 || ts.length === 0 && area < 6) return; if (!ts.length) return; }
                 ts.sort((a, b) => (Math.abs(a.y - b.y) > Math.abs(a.x - b.x) ? a.y - b.y : a.x - b.x));
                 let k;
@@ -403,9 +484,16 @@ function criarVisao() {
                 else if (ts.length === 1) return;
                 else k = { tipo: ts.length <= 4 ? 'Q' : 'U', confianca: 0.6 };
                 ts.forEach(t => usadas.add(t.chave));
-                comps.push(Object.assign(base, { tipo: k.tipo, confianca: k.confianca, terminais: ts.map((t, i) => ({ nome: k.tipo === 'D' ? (k.catodo == null ? String(i + 1) : i === k.catodo ? 'K' : 'A') : String(i + 1), x: t.x, y: t.y, lado: t.lado, el: t.el })) }));
+                comps.push(Object.assign(base, { tipo: k.tipo, confianca: k.confianca, corpo: ci, terminais: ts.map((t, i) => ({ nome: k.tipo === 'D' ? (k.catodo == null ? String(i + 1) : i === k.catodo ? 'K' : 'A') : String(i + 1), x: t.x, y: t.y, lado: t.lado, el: t.el })) }));
             });
         }
+        // footprint dos transistores e CIs: numera os pinos achados e completa os que faltaram
+        comps.forEach(c => {
+            if (!/^[QU]$/.test(c.tipo)) return; const q = ENC.sugerir(c, pxmm); if (!q) return; const total = ENC.lista[q.fp.nome].pinos.length;
+            c.fp = q.fp; c.tipo = total <= 4 && !/^DIP/.test(q.fp.nome) ? 'Q' : 'U'; if (q.casados < total * 0.6) { c.fpIncerto = true; return; }
+            const ps = ENC.pinosDe(q.fp, pxmm), por = new Map(q.pares.map(([i, j]) => [j, c.terminais[i]])), S = lados[c.lado], furo = ENC.lista[q.fp.nome].furo;
+            c.terminais = ps.map((p, j) => { const t = por.get(j); if (t) return Object.assign(t, { nome: p.nome }); let el = -1; for (const s of furo ? [lados.verso, lados.frente] : [S]) if (s && el < 0) el = elementoEm(s, p, pxmm); return { nome: p.nome, x: p.x, y: p.y, lado: furo && lados.verso ? (c.lado === 'frente' ? 'verso' : 'frente') : c.lado, el: el < 0 ? novo() : el }; });
+        });
         // ilhas soltas (borne, conector, ponto de teste)
         const soltas = [];
         for (const S of Object.values(lados)) S.P.reg.forEach((r, i) => { if (r && S.eP[i] >= 0 && !usadas.has(S.nome + i) && r.n > (pxmm * 1.3) ** 2) soltas.push(ponto(S, i)); });
@@ -423,11 +511,18 @@ function criarVisao() {
         comps.sort((a, b) => a.tipo.localeCompare(b.tipo) || Math.round(a.y / (pxmm * 3)) - Math.round(b.y / (pxmm * 3)) || a.x - b.x);
         const cont = {};
         comps.forEach(c => { cont[c.tipo] = (cont[c.tipo] || 0) + 1; c.ref = c.tipo + cont[c.tipo]; c.terminais.forEach(t => { t.no = t._n.i; delete t._n; }); });
-        return { largura: w, altura: h, componentes: comps, nos: ord.map((x, i) => ({ nome: i === 0 && gnd ? 'GND' : 'N' + (gnd ? i : i + 1), tipo: i === 0 && gnd ? 'terra' : 'sinal', pontos: x.pontos })), avisos };
+        const daqui = porBaixo.map(b => ({ x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, lado: b.lado, ref: (comps.find(c => c.lado === b.lado && c.corpo === b.corpo) || {}).ref || '', no: nos.has(raiz(b.el)) ? nos.get(raiz(b.el)).i : -1 })); comps.forEach(c => delete c.corpo);
+        return { largura: w, altura: h, vias, porBaixo: daqui, componentes: comps, nos: ord.map((x, i) => ({ nome: i === 0 && gnd ? 'GND' : 'N' + (gnd ? i : i + 1), tipo: i === 0 && gnd ? 'terra' : 'sinal', pontos: x.pontos })), avisos };
     }
 
-    return { homografia, aplicar, retificar, espelhar, cantosAuto, tamanho, segmentar, detectar, dilatar, erodir, rotular };
+    /** Para um footprint escolhido à mão: a que nó (índice em "conhecidos") pertence cada pino; -1 = nenhum. */
+    function amostrar(frente, verso, opt, pinos, conhecidos) {
+        const r = analisar(frente, verso, opt), acha = p => { for (const l of p.furo ? ['verso', 'frente'] : [p.lado]) { const S = r.lados[l]; if (S) { const e = elementoEm(S, p, r.pxmm); if (e >= 0) return r.raiz(e); } } return -1; };
+        const k = conhecidos.map(q => acha(Object.assign({ w: r.pxmm * .5, h: r.pxmm * .5 }, q))); return pinos.map(p => { const e = acha(p); return e < 0 ? { no: -1, grupo: -1 } : { no: k.indexOf(e), grupo: e }; });
+    }
+
+    return { amostrar, homografia, aplicar, retificar, espelhar, cantosAuto, tamanho, segmentar, detectar, dilatar, erodir, rotular };
 }
 
-const VISAO = criarVisao();
+const VISAO = criarVisao(typeof ENCAPS !== 'undefined' ? ENCAPS : require('./encapsulamentos.js').ENCAPS);
 if (typeof module !== 'undefined') module.exports = { VISAO, criarVisao };

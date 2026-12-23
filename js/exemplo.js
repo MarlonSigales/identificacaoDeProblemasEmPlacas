@@ -29,15 +29,24 @@ const EXEMPLO = (() => {
     }
     const blob = (c, t = 'image/png') => new Promise(r => c.toBlob(r, t, 0.9));
 
-    function foto(tela, lado, semente) {
+    function foto(tela, lado, semente, textos) {
         const { W, H, TEXTOS } = PLACA_EXEMPLO, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
         g.putImageData(new ImageData(tela.data, W, H), 0, 0);
-        if (lado === 'frente') { g.fillStyle = '#eef0ea'; g.font = '600 19px Arial, sans-serif'; TEXTOS.forEach(([t, x, y]) => g.fillText(t, x, y)); }
+        if (lado === 'frente') { g.fillStyle = '#eef0ea'; g.font = '600 19px Arial, sans-serif'; (textos || TEXTOS).forEach(([t, x, y]) => g.fillText(t, x, y)); }
         let d = g.getImageData(0, 0, W, H).data, img = { w: W, h: H, data: d }; if (lado === 'verso') img = VISAO.espelhar(img, 'lado');
         const f = PLACA_EXEMPLO.fotografar(VISAO, img, semente).img, o = document.createElement('canvas'); o.width = f.w; o.height = f.h; o.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return blob(o, 'image/jpeg');
     }
 
     /** Monta placa e caso. "preparar" e "reconhecer" são as mesmas funções usadas com fotos de verdade. */
+    /** Pré de guitarra: alimentação de 9 V, senoide na entrada e corte por diodos na saída. */
+    async function montarGuitarra({ preparar, reconhecer }) {
+        const p = novaPlaca(), B = PLACA_EXEMPLO.guitarra; Object.assign(p, { nome: 'Pré de guitarra com distorção (exemplo)', modelo: 'PRE GUITARRA', revisao: '1.0', funcao: 'Amplifica o sinal da guitarra em um emissor comum (Q1) e corta os picos em D1 e D2.', alimentacao: '9 V CC (bateria)', larguraMm: 60, exemplo: true });
+        await preparar(p, 'frente', await foto(PLACA_EXEMPLO.frenteDe(B), 'frente', 5, B.TEXTOS)); await preparar(p, 'verso', await foto(PLACA_EXEMPLO.versoDe(B), 'verso', 6)); await reconhecer(p);
+        const fx = p.largura / PLACA_EXEMPLO.W, fy = p.altura / PLACA_EXEMPLO.H, id = {}, valor = { C1: '100 nF', C2: '1 µF', C3: '10 µF', R1: '470 kΩ', R2: '100 kΩ', R3: '4,7 kΩ', R4: '1 kΩ', R5: '10 kΩ', Q1: 'MMBT3904', D1: '1N4148', D2: '1N4148' }, tipo = { GND: 'terra', '9V': 'alimentacao' }, bom = { SAIDA: 'SAÍDA', IN: 'ENTRADA' };
+        for (const [ref, , x, y, n] of B.T) p.componentes.forEach(c => { const t = c.terminais.find(q => Math.hypot(q.x - x * fx, q.y - y * fy) < 14 * fx); if (t) { c._r = ref; id[n] = t.no; } }); p.componentes.forEach(c => { if (c._r) { c.ref = c._r; c.valor = valor[c.ref]; c.conferido = true; } delete c._r; });
+        p.nos.forEach(n => { const k = Object.keys(id).find(k => id[k] === n.id); if (k) { n.nome = bom[k] || k; n.tipo = tipo[k] || 'sinal'; if (k === '9V') n.vcc = '9'; } });
+        p.fontes = [novaFonte('dc', { pos: id['9V'], neg: id.GND, v: '9' }), novaFonte('sinal', { pos: id.IN, neg: id.GND, amp: '0,3', freq: '440', rs: '10k' })]; p.saida = id.SAIDA; return { placa: p, caso: null };
+    }
     async function montar({ preparar, reconhecer }) {
         const p = novaPlaca(); Object.assign(p, { nome: 'Fonte 5 V com ponte de diodos (exemplo)', modelo: 'FONTE 5V', revisao: '1.0', funcao: 'Retifica 9 V alternados, filtra e regula em 5 V; o divisor R2/R3 mede a tensão retificada.', alimentacao: '9 V CA pelo borne CA, vindo de transformador isolado', cuidados: 'Saída isolada pelo transformador. O terminal CA não é GND: não prenda a garra do osciloscópio nele.', larguraMm: 60, exemplo: true });
         await preparar(p, 'frente', await foto(PLACA_EXEMPLO.frente(), 'frente', 1)); await preparar(p, 'verso', await foto(PLACA_EXEMPLO.verso(), 'verso', 2));
@@ -57,6 +66,7 @@ const EXEMPLO = (() => {
             await med('CA1', 'tensao_ca', 'CA2', cond, { v: '9,0' }), await med('VMED', 'tensao', 'GND', cond, { v: div(B.mret) }),
             await med('CA1', 'diodo', 'VRET', des, { v: '0,56' }), await med('CA2', 'diodo', 'VRET', des, { v: '0,56' }), await med('GND', 'diodo', 'CA1', des, { v: '0,56' }), await med('GND', 'diodo', 'CA2', des, { v: '0,55' })
         ];
+        p.fontes = [novaFonte('sinal', { pos: idNo.CA1, neg: idNo.CA2, amp: '12,7', freq: '60', rs: '1' })];
         const c = novoCaso(p.id); Object.assign(c, { identificacao: 'Placa nº 14', sintoma: 'O LED acende fraco e os 5 V oscilam; o microcontrolador ligado na saída reinicia.', historico: 'Trocado o transformador, sem mudança.' });
         c.pedido = lerPedido(p, { origem: 'exemplo', hipoteses: [{ causa: 'Um diodo da ponte aberto (retificação de meia onda)', componentes: ['D1', 'D2', 'D3', 'D4'], probabilidade: 'alta', porque: 'A tensão retificada cai entre os picos e o regulador perde a folga.' }, { causa: 'Capacitor C1 com capacitância baixa', componentes: ['C1'], probabilidade: 'média', porque: 'Também aumenta a ondulação, mas mantém 120 Hz.' }], seguranca: ['Descarregue o C1 antes do teste de diodo.'], medicoes: [
             { ordem: 1, no: 'VRET', tipo: 'osc', referencia: 'GND', condicao: cond, motivo: 'Separa diodo aberto (60 Hz) de capacitor fraco (120 Hz).', esperado: '120 Hz', se_diferente: '60 Hz indica um braço da ponte aberto.' }, { ordem: 2, no: '+5V', tipo: 'osc', referencia: 'GND', condicao: cond, motivo: 'Confirma se o regulador sai da regulação.', esperado: '5 V sem ondulação' },
@@ -65,5 +75,5 @@ const EXEMPLO = (() => {
         c.diagnostico = lerDiagnostico(p, { origem: 'exemplo', resumo: `O D2 está aberto. A ponte virou meia onda: a ondulação no VRET foi de ${br(B.mret.vpp)} para ${br(T.mret.vpp)} V e a frequência caiu de 120 para 60 Hz. Nos vales falta folga para o U1 e os 5 V afundam.`, causa_provavel: 'D2 aberto', confianca: 95, suspeitos: [{ componente: 'D2', defeito: 'aberto', probabilidade: 95, evidencia: 'T4 × B6: OL no lugar de 0,56 V; T1 × B1: 60 Hz no lugar de 120 Hz', como_confirmar: 'Soltar um terminal do D2 e repetir o teste de diodo.' }, { componente: 'Solda ou trilha do D2', defeito: 'aberta', probabilidade: 5, evidencia: 'Daria o mesmo resultado medido nas ilhas', como_confirmar: 'Continuidade do terminal do D2 até o CA2 e até o VRET.' }], solucao: ['Desligar a placa e descarregar o C1.', 'Refazer a solda do D2 e repetir o teste de diodo.', 'Se continuar OL, trocar o D2 por S1M, com a faixa (catodo) no lado do VRET.'], depois_do_reparo: ['VRET em 120 Hz e com a ondulação da placa boa.', '+5V sem ondulação.'], seguranca: ['Trabalhe com a placa desligada na troca do diodo.'] });
         return { placa: p, caso: c };
     }
-    return { montar, simular, telaOsc };
+    return { montar, montarGuitarra, simular, telaOsc };
 })();

@@ -5,6 +5,7 @@
  */
 'use strict';
 const ICONES = {
+    bateria: '<rect x="3" y="8" width="16" height="9" rx="1.5"/><path d="M21.5 11v3M7 12.5h3M8.5 11v3M13 12.5h3"/>', senoide: '<path d="M3 12c2.2-7.5 4.3-7.5 6.5 0s4.3 7.5 6.5 0c1.4-4.6 2.8-6.3 4.5-5"/>', girar: '<path d="M19 8a8 8 0 1 0 1 5"/><path d="M20 3.5V8h-4.5"/>', netlist: '<path d="M5 6h14M5 10h9M5 14h14M5 18h7"/>', mira: '<circle cx="12" cy="12" r="6"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
     inicio: '<path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5V15h-5v5.5H5a1 1 0 0 1-1-1V11Z"/>',
     placa: '<rect x="4" y="4" width="16" height="16" rx="1.5"/><rect x="9" y="9" width="6" height="6"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>',
     nos: '<circle cx="6" cy="6" r="2.3"/><circle cx="18" cy="8" r="2.3"/><circle cx="9" cy="18" r="2.3"/><path d="M8.2 6.4 15.8 7.7M7 8l1.6 7.8M16.5 9.8 10.6 16.4"/>',

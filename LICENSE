@@ -7,6 +7,7 @@ Sem autorização prévia e por escrito do autor, é proibido copiar, reproduzir
 obras derivadas, no todo ou em parte.
 
 Componentes de terceiros na pasta lib/, com a licença ao lado: JSZip (MIT), megajs (MIT) e PDF.js (Apache 2.0).
+O motor SPICE em lib/simulador/ vem do Simulador de Circuitos do mesmo autor, sob licença MIT.
 
 O SOFTWARE É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE QUALQUER TIPO.
 

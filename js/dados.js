@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const TIPOS_COMP = { R: 'Resistor', C: 'Capacitor', D: 'Diodo / LED', L: 'Indutor', Q: 'Transistor / regulador', U: 'Circuito integrado', J: 'Conector', F: 'Fusível', X: 'Outro' };
+const TIPOS_COMP = { R: 'Resistor', C: 'Capacitor', D: 'Diodo / LED', L: 'Indutor', Q: 'Transistor / regulador', U: 'Circuito integrado', J: 'Conector', F: 'Fusível', W: 'Jumper (fio ou 0 Ω)', X: 'Outro' };
 const TIPOS_NO = { sinal: 'Sinal', alimentacao: 'Alimentação', terra: 'Terra (GND)' };
 /** Tipos de medição. "ligada": se a placa tem de estar energizada. campos: [chave, rótulo, unidade]; o primeiro é o principal. */
 const TIPOS_MED = {
@@ -24,11 +24,13 @@ const agora = () => new Date().toISOString();
 
 function novaPlaca() {
     return { id: uid('p'), formato: 'placas-placa', versao: 1, nome: '', modelo: '', revisao: '', funcao: '', alimentacao: '', cuidados: '', larguraMm: 60, viradaPor: 'lado',
-        fotos: {}, largura: 0, altura: 0, esquematicos: [], componentes: [], nos: [], medicoes: [], sensibilidade: 0, sensibilidadeVerso: 0, trilhaEscura: false, criadoEm: agora(), atualizadoEm: agora() };
+        fotos: {}, largura: 0, altura: 0, porBaixo: [], vias: [], fontes: [], saida: '', sim: null, esquematicos: [], componentes: [], nos: [], medicoes: [], sensibilidade: 0, sensibilidadeVerso: 0, trilhaEscura: false, criadoEm: agora(), atualizadoEm: agora() };
 }
 function novoCaso(placaId) {
     return { id: uid('c'), formato: 'placas-caso', versao: 1, placaId, identificacao: '', sintoma: '', historico: '', pedido: null, medicoes: [], diagnostico: null, situacao: 'aberto', causaReal: '', reparo: '', criadoEm: agora(), atualizadoEm: agora() };
 }
+/** Fonte da simulação. tipo: 'dc' (alimentação), 'sinal' (entrada) ou 'carga' (resistor na saída). */
+function novaFonte(tipo, d = {}) { return Object.assign({ id: uid('f'), tipo, pos: '', neg: '', v: tipo === 'dc' ? '9' : tipo === 'carga' ? '10k' : '', rs: tipo === 'sinal' ? '10k' : '', amp: '0,2', freq: '440', offset: '0', forma: 'seno' }, d); }
 function novaMedicao(noId, dados = {}) {
     return Object.assign({ id: uid('m'), no: noId, tipo: 'tensao', ref: { no: '', texto: '', x: null, y: null, lado: '' }, condicao: '', valores: {}, tolerancia: 10, escala: '', imagem: '', nota: '', motivo: '', pedido: '' }, dados);
 }
@@ -118,14 +120,20 @@ function aplicarDeteccao(placa, r) {
     nos.forEach(n => { let s = n.nome, j = 1; while (nomes.has(s)) s = /^N\d+$/.test(n.nome) ? 'N' + (nos.length + j++) : n.nome + '_' + (++j); n.nome = s; nomes.add(s); });
     const refs = new Set(), comps = r.componentes.map(c => {
         const cx = c.x + c.w / 2, cy = c.y + c.h / 2, v = compAnt.find(a => a.tipo === c.tipo && a.lado === c.lado && Math.hypot((a.x + a.w / 2) * k - cx, (a.y + a.h / 2) * k - cy) < r.largura * 0.012 && a.terminais.length === c.terminais.length);
-        return { id: v ? v.id : uid('k'), ref: v ? v.ref : c.ref, tipo: c.tipo, valor: v ? v.valor : '', lado: c.lado, x: c.x, y: c.y, w: c.w, h: c.h, confianca: c.confianca, conferido: false, terminais: c.terminais.map(t => ({ nome: t.nome, x: t.x, y: t.y, lado: t.lado, no: nos[t.no].id })) };
+        return { id: v ? v.id : uid('k'), ref: v ? v.ref : c.ref, tipo: c.tipo, valor: v ? v.valor : '', lado: c.lado, x: c.x, y: c.y, w: c.w, h: c.h, confianca: c.confianca, conferido: false, fp: c.fp ? Object.assign({}, c.fp) : null, fpIncerto: !!c.fpIncerto, curso: v ? v.curso : undefined, terminais: c.terminais.map(t => ({ nome: t.nome, x: t.x, y: t.y, lado: t.lado, no: nos[t.no].id })) };
     });
     comps.forEach(c => { let s = c.ref, j = 1; while (refs.has(s)) s = c.tipo + (comps.length + j++); c.ref = s; refs.add(s); });
+    const idn = new Set(nos.map(n => n.id)); placa.fontes = (placa.fontes || []).map(f => Object.assign(f, { pos: idn.has(f.pos) ? f.pos : '', neg: idn.has(f.neg) ? f.neg : '' })); if (!idn.has(placa.saida)) placa.saida = '';
+    placa.vias = (r.vias || []).map(b => ({ x: b.x, y: b.y }));
+    placa.porBaixo = (r.porBaixo || []).map(b => ({ x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, lado: b.lado }));
     Object.assign(placa, { nos, componentes: comps, largura: r.largura, altura: r.altura });
 }
 /** Onde encostar a ponta de prova: terminais de componentes e ilhas soltas. */
 function pontosDoNo(placa, n) { return [...terminaisDo(placa, n.id).map(({ c, t }) => ({ x: t.x, y: t.y, lado: t.lado, rotulo: `${c.ref}.${t.nome}` })), ...(n.pontos || []).map(p => Object.assign({ rotulo: 'ilha' }, p))]; }
 
+/** Jumper, fio ou resistor de 0 Ω: os dois lados são o mesmo nó. */
+const ehJumper = c => c.terminais.length >= 2 && (c.tipo === 'W' || (c.tipo === 'R' && /^0+([.,]0+)?(r|ohms?|Ω)?$/i.test(String(c.valor || '').replace(/\s+/g, ''))));
+function unirJumpers(placa, casos = []) { let n = 0; placa.componentes.filter(ehJumper).forEach(c => { for (const t of c.terminais.slice(1)) if (t.no !== c.terminais[0].no) { unirNos(placa, casos, c.terminais[0].no, t.no); n++; } }); return n; }
 /** Junta dois nós (o segundo some); medições e referências acompanham. */
 function unirNos(placa, casos, fica, sai) {
     if (fica === sai) return; const a = placa.nos.find(n => n.id === fica), b = placa.nos.find(n => n.id === sai); if (!a || !b) return;
@@ -133,11 +141,12 @@ function unirNos(placa, casos, fica, sai) {
     a.pontos = [...(a.pontos || []), ...(b.pontos || [])]; if (numero(a.vcc) == null && numero(b.vcc) != null) { a.vcc = b.vcc; a.vccTol = b.vccTol; }
     if (a.tipo === 'sinal' && b.tipo !== 'sinal') { a.tipo = b.tipo; if (/^N\d+$/.test(a.nome)) a.nome = b.nome; }
     const troca = m => { if (m.no === sai) m.no = fica; if (m.ref && m.ref.no === sai) m.ref.no = fica; };
+    (placa.fontes || []).forEach(f => { if (f.pos === sai) f.pos = fica; if (f.neg === sai) f.neg = fica; }); if (placa.saida === sai) placa.saida = fica;
     placa.medicoes.forEach(troca); casos.forEach(c => { c.medicoes.forEach(troca); if (c.pedido) c.pedido.medicoes.forEach(troca); });
     placa.nos = placa.nos.filter(n => n.id !== sai);
 }
 /** Remove nós sem terminal, sem ilha e sem medição. */
-function limparNos(placa) { const m = new Set(placa.medicoes.flatMap(x => [x.no, x.ref.no])), t = new Set(placa.componentes.flatMap(c => c.terminais.map(x => x.no))); placa.nos = placa.nos.filter(n => t.has(n.id) || m.has(n.id) || (n.pontos || []).length); }
+function limparNos(placa) { const m = new Set([...placa.medicoes.flatMap(x => [x.no, x.ref.no]), ...(placa.fontes || []).flatMap(f => [f.pos, f.neg])]), t = new Set(placa.componentes.flatMap(c => c.terminais.map(x => x.no))); placa.nos = placa.nos.filter(n => t.has(n.id) || m.has(n.id) || (n.pontos || []).length); }
 function nomeLivre(placa, prefixo) { let i = 1; const u = new Set([...placa.nos.map(n => n.nome), ...placa.componentes.map(c => c.ref)]); while (u.has(prefixo + i)) i++; return prefixo + i; }
 
 /** Garante os campos de arquivos importados e descarta o que não é do formato. */
@@ -151,8 +160,13 @@ function normalizarPlaca(o) {
     const lado = v => (v === 'verso' ? 'verso' : 'frente');
     p.nos = arr(o.nos).map(n => ({ id: id(n.id), nome: s(n.nome), tipo: TIPOS_NO[n.tipo] ? n.tipo : 'sinal', nota: s(n.nota), vcc: s(n.vcc), vccTol: s(n.vccTol), pontos: arr(n.pontos).map(q => ({ x: num(q.x), y: num(q.y), lado: lado(q.lado) })) })).filter(n => n.id);
     const ids = new Set(p.nos.map(n => n.id));
-    p.componentes = arr(o.componentes).map(c => ({ id: id(c.id) || uid('k'), ref: s(c.ref), tipo: TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: s(c.valor), lado: lado(c.lado), x: num(c.x), y: num(c.y), w: num(c.w), h: num(c.h), confianca: num(c.confianca), conferido: !!c.conferido,
-        terminais: arr(c.terminais).filter(t => ids.has(id(t.no))).map(t => ({ nome: s(t.nome), x: num(t.x), y: num(t.y), lado: lado(t.lado), no: id(t.no) })) }));
+    p.componentes = arr(o.componentes).map(c => ({ id: id(c.id) || uid('k'), ref: s(c.ref), tipo: TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: s(c.valor), lado: lado(c.lado), x: num(c.x), y: num(c.y), w: num(c.w), h: num(c.h), confianca: num(c.confianca), conferido: !!c.conferido, fpIncerto: !!c.fpIncerto, curso: c.curso == null || !isFinite(+c.curso) ? undefined : +c.curso, fp: c.fp && typeof c.fp === 'object' && s(c.fp.nome) ? { nome: s(c.fp.nome), x: num(c.fp.x), y: num(c.fp.y), giro: num(c.fp.giro) & 3, k: num(c.fp.k) || 1, espelho: !!c.fp.espelho } : null,
+        terminais: arr(c.terminais).filter(t => ids.has(id(t.no))).map(t => Object.assign({ nome: s(t.nome), x: num(t.x), y: num(t.y), lado: lado(t.lado), no: id(t.no) }, t.func ? { func: s(t.func) } : {})) }));
+    p.vias = arr(o.vias).map(b => ({ x: num(b.x), y: num(b.y) }));
+    p.porBaixo = arr(o.porBaixo).map(b => ({ x1: num(b.x1), y1: num(b.y1), x2: num(b.x2), y2: num(b.y2), lado: lado(b.lado) }));
+    const noOk = v => (ids.has(id(v)) ? id(v) : ''); p.saida = noOk(o.saida);
+    p.fontes = arr(o.fontes).filter(f => f && /^(dc|sinal|carga)$/.test(f.tipo)).map(f => novaFonte(f.tipo, { id: id(f.id) || uid('f'), pos: noOk(f.pos), neg: noOk(f.neg), v: s(f.v), rs: s(f.rs), amp: s(f.amp), freq: s(f.freq), offset: s(f.offset), forma: /^(seno|quadrada|triangular)$/.test(f.forma) ? f.forma : 'seno' }));
+    if (o.sim && o.sim.nos && typeof o.sim.nos === 'object') { const nn = v => (v == null || !isFinite(+v) ? null : +v); p.sim = { em: s(o.sim.em), regime: !!o.sim.regime, saida: noOk(o.sim.saida), saidaEscolhida: !!o.sim.saidaEscolhida, entrada: noOk(o.sim.entrada), faltam: arr(o.sim.faltam).map(s), nos: {} }; for (const [k, x] of Object.entries(o.sim.nos)) if (noOk(k) && x) p.sim.nos[k] = { vpp: nn(x.vpp), vmed: nn(x.vmed), freq: nn(x.freq), ganho: nn(x.ganho), thd: nn(x.thd) }; }
     p.medicoes = arr(o.medicoes).map(m => normalizarMedicao(m, ids)).filter(Boolean);
     return p;
 }
@@ -193,4 +207,4 @@ const Banco = {
     chavesImagens() { return this.op('imagens', 'readonly', s => s.getAllKeys()); }
 };
 
-if (typeof module !== 'undefined') module.exports = { referenciaDC, nosComDC, dcDoNo, novaPlaca, novoCaso, novaMedicao, numero, formatar, comparar, medicaoBoa, aplicarDeteccao, unirNos, limparNos, nomeLivre, normalizarPlaca, normalizarCaso, pontosDoNo, terminaisDo, textoTerminais, textoRef, nomeNo, imagensDaPlaca, TIPOS_MED, TIPOS_NO, TIPOS_COMP };
+if (typeof module !== 'undefined') module.exports = { ehJumper, unirJumpers, novaFonte, uid, referenciaDC, nosComDC, dcDoNo, novaPlaca, novoCaso, novaMedicao, numero, formatar, comparar, medicaoBoa, aplicarDeteccao, unirNos, limparNos, nomeLivre, normalizarPlaca, normalizarCaso, pontosDoNo, terminaisDo, textoTerminais, textoRef, nomeNo, imagensDaPlaca, TIPOS_MED, TIPOS_NO, TIPOS_COMP };

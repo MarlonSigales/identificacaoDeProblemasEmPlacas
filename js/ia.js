@@ -10,6 +10,7 @@
  */
 'use strict';
 
+const F_ = typeof module !== 'undefined' ? require('./pecas.js').funcaoDe : (c, t) => funcaoDe(c, t);
 const D_ = typeof module !== 'undefined' ? require('./dados.js') : { comparar, nosComDC, textoRef, nomeNo, textoTerminais, TIPOS_MED, TIPOS_NO, TIPOS_COMP, formatar, numero };
 const LISTA_TIPOS_MED = Object.entries(D_.TIPOS_MED).map(([k, t]) => `"${k}" = ${t.nome} (placa ${t.ligada ? 'ligada' : 'desligada'})`).join('; ');
 const REGRA_JSON = 'Responda em português do Brasil **somente** com um bloco de código JSON válido, no formato abaixo, sem comentários dentro do JSON. Não invente medição, valor ou componente: o que não der para saber, diga que falta.';
@@ -19,7 +20,9 @@ const ficha = p => `- Placa: ${p.nome || 'sem nome'}${p.modelo ? `, modelo ${p.m
 - Alimentação: ${p.alimentacao || 'não informada'}
 - Cuidados: ${p.cuidados || 'nenhum informado'}`;
 const tabelaNos = p => '| Nó | Tipo | Tensão contínua de referência (contra GND) | Terminais ligados | Observação |\n|---|---|---|---|---|\n' + p.nos.map(n => `| ${n.nome} | ${D_.TIPOS_NO[n.tipo]} | ${n.tipo === 'terra' ? '0 V' : D_.numero(n.vcc) == null ? '—' : D_.formatar(D_.numero(n.vcc), 'V')} | ${D_.textoTerminais(p, n.id) || 'ilha sem componente'} | ${n.nota || ''} |`).join('\n');
-const tabelaComp = p => '| Componente | Tipo | Valor | Ligações |\n|---|---|---|---|\n' + p.componentes.map(c => `| ${c.ref} | ${D_.TIPOS_COMP[c.tipo]} | ${c.valor || '?'} | ${c.terminais.map(t => `${t.nome}→${D_.nomeNo(p, t.no)}`).join(', ')} |`).join('\n');
+const tabelaComp = p => '| Componente | Tipo | Valor | Ligações |\n|---|---|---|---|\n' + p.componentes.map(c => `| ${c.ref} | ${D_.TIPOS_COMP[c.tipo]} | ${c.valor || '?'} | ${c.terminais.map(t => `${t.nome}${F_(c, t) ? ` (${F_(c, t)})` : ''}→${D_.nomeNo(p, t.no)}`).join(', ')} |`).join('\n');
+/** Tensões estimadas pela simulação SPICE (só o resumo guardado). */
+const tabelaSim = p => { const s = p.sim; if (!s || !Object.keys(s.nos).length) return ''; const f = (v, u) => (v == null ? '—' : D_.formatar(v, u)); return `\n## Simulação SPICE da placa (estimativa pelo netlist lido da foto; não é medição)\n${(p.fontes || []).map(x => `- ${x.tipo === 'dc' ? `Alimentação ${x.v} V` : x.tipo === 'carga' ? `Carga ${x.v} Ω` : `Sinal ${x.forma}, ${x.amp} V de pico, ${x.freq} Hz`}: ${D_.nomeNo(p, x.pos)} contra ${D_.nomeNo(p, x.neg)}`).join('\n')}\n${s.faltam.length ? '- Fora da simulação: ' + s.faltam.join('; ') + '\n' : ''}\n| Nó | Vpp | Tensão média | Ganho desde a entrada |\n|---|---|---|---|\n${p.nos.filter(n => s.nos[n.id]).map(n => { const x = s.nos[n.id]; return `| ${n.nome} | ${f(x.vpp, 'V')} | ${f(x.vmed, 'V')} | ${x.ganho == null ? '—' : D_.formatar(x.ganho)} |`; }).join('\n')}\n`; };
 const valores = m => D_.TIPOS_MED[m.tipo].campos.filter(([k]) => m.valores[k] != null && m.valores[k] !== '').map(([k, r, u]) => `${r} = ${D_.formatar(D_.numero(m.valores[k]), u)}`).join('; ');
 const linhaMed = (p, m, i, pref) => `| ${pref}${i + 1} | ${D_.nomeNo(p, m.no)} | ${D_.TIPOS_MED[m.tipo].nome} | ${D_.textoRef(p, m.ref)} | ${m.condicao || '—'} | ${valores(m) || '—'} | ${m.escala || '—'} | ${m.imagem ? `imagem ${pref}${i + 1}` : '—'} | ${m.nota || ''} |`;
 const CAB_MED = '| Nº | Nó | Tipo | Referência (ponta preta) | Condição | Valores | Escala | Print | Observação |\n|---|---|---|---|---|---|---|---|---|\n';
@@ -32,7 +35,7 @@ const FORMATO_MEDICOES = `[
 /** 1. Conferência dos componentes e nós. Coordenadas em milésimos da largura e da altura da frente endireitada. */
 function promptNos(p) {
     const k = v => Math.round(v), X = x => k(x / p.largura * 1000), Y = y => k(y / p.altura * 1000);
-    const lista = { componentes: p.componentes.map(c => ({ id: c.id, ref: c.ref, tipo: c.tipo, valor: c.valor, lado: c.lado, terminais: c.terminais.map(t => ({ nome: t.nome, x: X(t.x), y: Y(t.y), lado: t.lado, no: D_.nomeNo(p, t.no) })) })), nos: p.nos.map(n => ({ nome: n.nome, tipo: n.tipo })) };
+    const lista = { componentes: p.componentes.map(c => ({ id: c.id, ref: c.ref, tipo: c.tipo, valor: c.valor, encapsulamento: c.fp ? c.fp.nome : undefined, lado: c.lado, terminais: c.terminais.map(t => ({ nome: t.nome, x: X(t.x), y: Y(t.y), lado: t.lado, no: D_.nomeNo(p, t.no) })) })), nos: p.nos.map(n => ({ nome: n.nome, tipo: n.tipo })) };
     return `# Conferir componentes e nós de uma placa eletrônica
 ${ficha(p)}
 
@@ -46,13 +49,14 @@ ${JSON.stringify(lista)}
 
 Tarefa:
 1. Corrija tipo, referência (use a serigrafia ou o esquemático) e valor dos componentes; inclua os resistores, capacitores, diodos, transistores e CIs que faltam; tire o que não é componente.
-2. Corrija os nós seguindo as trilhas dos dois lados e as vias${p.esquematicos.length ? '; **o esquemático manda** quando discordar da foto' : ''}. Dois terminais no mesmo nó têm o mesmo nome de nó.
+2. Corrija os nós seguindo as trilhas dos dois lados e as vias${p.esquematicos.length ? '; **o esquemático manda** quando discordar da foto' : ''}. Dois terminais no mesmo nó têm o mesmo nome de nó. Trilha que troca de camada numa via, passa por um jumper ou resistor de 0 Ω, ou segue em linha reta por baixo de um componente sem cruzar pad nem ilha continua sendo o mesmo nó.
 3. Dê nomes úteis aos nós (GND, +5V, VRET…). Mantenha o \`id\` dos componentes que continuam.
+4. Em transistores e CIs, "valor" é o código da peça (BC547, TL072…), "encapsulamento" é SOT-23, SOIC-8, DIP-8, TO-92… e o nome do terminal é o **número do pino** (confira a marca do pino 1). Em diodos, os terminais são A e K.
 
 ${REGRA_JSON}
 \`\`\`json
 { "formato": "placas-nos",
-  "componentes": [ { "id": "id recebido ou vazio se for novo", "ref": "R1", "tipo": "R | C | D | L | Q | U | J | F | X", "valor": "10k", "lado": "frente | verso", "terminais": [ { "nome": "1", "x": 0, "y": 0, "lado": "frente | verso", "no": "GND" } ] } ],
+  "componentes": [ { "id": "id recebido ou vazio se for novo", "ref": "R1", "tipo": "R | C | D | L | Q | U | J | F | W (jumper, fio ou 0 Ω) | X", "valor": "10k", "encapsulamento": "só em Q e U", "lado": "frente | verso", "terminais": [ { "nome": "1", "x": 0, "y": 0, "lado": "frente | verso", "no": "GND" } ] } ],
   "nos": [ { "nome": "GND", "tipo": "terra | alimentacao | sinal", "nota": "" } ],
   "duvidas": [ "o que conferir com o multímetro em continuidade" ] }
 \`\`\``;
@@ -79,7 +83,7 @@ ${tabelaNos(p)}
 
 ## Medições da placa boa
 ${p.medicoes.length ? CAB_MED + p.medicoes.map((m, i) => linhaMed(p, m, i, 'B')).join('\n') : 'Nenhuma ainda.'}
-${caso.medicoes.length ? `\n## Já medido na placa com defeito\n${CAB_MED + caso.medicoes.map((m, i) => linhaMed(p, m, i, 'T')).join('\n')}\n` : ''}
+${tabelaSim(p)}${caso.medicoes.length ? `\n## Já medido na placa com defeito\n${CAB_MED + caso.medicoes.map((m, i) => linhaMed(p, m, i, 'T')).join('\n')}\n` : ''}
 ## Regras
 - Comece pelo que é seguro e com a placa desligada (curto na alimentação, fusível, diodos) e depois passe às alimentações e aos sinais.
 - **Prefira os nós, a referência e a condição que já têm medição boa**, para dar para comparar. A tensão contínua de referência do nó também serve de comparação. Se pedir um nó sem nenhuma das duas, escreva no "motivo" que falta a medição da placa boa.
@@ -128,7 +132,7 @@ ${CAB_MED + caso.medicoes.map((m, i) => linhaMed(p, m, i, 'T')).join('\n')}
 | Teste | Boa | Nó | Valores | Resultado |
 |---|---|---|---|---|
 ${comp}
-${caso.pedido && caso.pedido.hipoteses.length ? '\n## Hipóteses levantadas antes de medir\n' + caso.pedido.hipoteses.map(h => `- ${h.causa} (${h.probabilidade})`).join('\n') + '\n' : ''}
+${tabelaSim(p)}${caso.pedido && caso.pedido.hipoteses.length ? '\n## Hipóteses levantadas antes de medir\n' + caso.pedido.hipoteses.map(h => `- ${h.causa} (${h.probabilidade})`).join('\n') + '\n' : ''}
 ## Como pensar
 - Leia nos prints a forma, o período, a amplitude e o nível médio, usando V/div e s/div; confira se batem com os valores digitados e avise se não baterem.
 - Siga a energia e o sinal pelos nós: a causa costuma estar no **primeiro** ponto errado do caminho, não no último.
@@ -211,9 +215,9 @@ function aplicarNos(p, texto, uidFn) {
     const lim = (v, m) => Math.max(0, Math.min(m, (parseFloat(v) || 0) / 1000 * m));
     const novos = comps.map(c => {
         const v = porId.get(c.id), ts = ls(c.terminais).map((t, i) => { const a = v && (v.terminais.find(q => q.nome === tx(t.nome)) || v.terminais[i]), x = lim(t.x, p.largura), y = lim(t.y, p.altura), n = nos.get(tx(t.no)) || (criar('?' + tx(c.ref) + '.' + (i + 1), null), nos.get('?' + tx(c.ref) + '.' + (i + 1)));
-            const perto = a && Math.hypot(a.x - x, a.y - y) < p.largura * 0.02; return { nome: tx(t.nome) || String(i + 1), x: perto ? a.x : x, y: perto ? a.y : y, lado: perto ? a.lado : lado(tx(t.lado) || tx(c.lado)), no: n.id }; });
+            const perto = a && a.nome === (tx(t.nome) || a.nome) && Math.hypot(a.x - x, a.y - y) < p.largura * 0.02; return { nome: tx(t.nome) || String(i + 1), x: perto ? a.x : x, y: perto ? a.y : y, lado: perto ? a.lado : lado(tx(t.lado) || tx(c.lado)), no: n.id, func: a && a.nome === tx(t.nome) ? a.func : undefined }; });
         const xs = ts.map(t => t.x), ys = ts.map(t => t.y), f = p.largura * 0.01, cx = v || { x: Math.min(...xs) - f, y: Math.min(...ys) - f, w: Math.max(...xs) - Math.min(...xs) + 2 * f, h: Math.max(...ys) - Math.min(...ys) + 2 * f };
-        return { id: v ? v.id : uidFn('k'), ref: tx(c.ref) || '?', tipo: D_.TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: tx(c.valor), lado: lado(c.lado), x: cx.x, y: cx.y, w: cx.w, h: cx.h, confianca: 0.9, conferido: false, terminais: ts };
+        return { id: v ? v.id : uidFn('k'), ref: tx(c.ref) || '?', tipo: D_.TIPOS_COMP[c.tipo] ? c.tipo : 'X', valor: tx(c.valor), lado: lado(c.lado), x: cx.x, y: cx.y, w: cx.w, h: cx.h, confianca: 0.9, conferido: false, curso: v ? v.curso : undefined, fp: v ? v.fp : null, encaps: tx(c.encapsulamento), terminais: ts };
     });
     const medidos = new Set(p.medicoes.flatMap(m => [m.no, m.ref.no]));
     p.nos.forEach(n => { if (!usados.has(n.id) && (medidos.has(n.id) || D_.numero(n.vcc) != null || (n.pontos || []).length)) nos.set('\u0000' + n.id, n); });

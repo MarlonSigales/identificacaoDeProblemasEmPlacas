@@ -1,12 +1,13 @@
 TODO / QA — Identificação de Problemas em Placas
 © 2026 Marlon Soares Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
 Marcadores: [fazer] [futuro] [resolvido dd/mm/aaaa] [rejeitado]
-Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de referência).
+Atualizado em 22/12/2026 (versão 0.2). Os números são fixos (servem de referência).
 
 === DIRETRIZES PERMANENTES
 - Mesma identidade visual e mesmo fluxo de etapas dos outros apps. Só o símbolo do Laboratório de Instrumentação Agrícola.
 - Ícones em SVG, nunca emoji. 100% no navegador, sem servidor e sem CDN (terceiros em lib/ com a licença).
 - Só comparar medições de mesmo nó, mesmo tipo e mesma referência.
+- É o mesmo nó: trilha visualmente contínua, troca de camada em via, jumper ou 0 Ω, e trilha por baixo de componente na mesma linha sem cruzar pad nem ilha.
 - Um nó tem uma única tensão contínua de referência; todos os terminais dele a seguem.
 - Texto vindo do usuário, de arquivo ou da IA sempre por esc(). Chave de API nunca no banco, no arquivo nem na nuvem.
 - Todo arquivo novo começa com a linha de direitos autorais. Trocar o ?v= ao publicar.
@@ -21,6 +22,9 @@ Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de refer�
 6 [resolvido 22/12/2026] Medição da placa com defeito, comparação lado a lado e solução pela IA; causa confirmada realimenta os pedidos.
 7 [resolvido 22/12/2026] Relatório e exemplo completo (fonte de 5 V com D2 aberto).
 15 [resolvido 22/12/2026] Tensão contínua de referência por nó, igual em todos os terminais dele (com tolerância) e no ponto da ponta preta fora do GND: sem medição da placa boa, o esperado é nó − referência; vai nos pedidos à IA e no relatório.
+16 [resolvido 23/12/2026] Footprint de transistores e CIs (SOT, TO, DIP, SOIC, TSSOP, QFN, TQFP): pinos numerados, pino 1, função pelo código da peça, girar e trocar.
+17 [resolvido 23/12/2026] Alimentação CC, entrada de sinal e carga marcadas na placa; netlist SPICE (.cir), simulação, forma de onda em cada nó do caminho e saída provável; vai para a IA e o relatório.
+18 [resolvido 23/12/2026] Trilha por baixo de componente, cortada por serigrafia, via coberta e jumper: mesmo nó. Exemplo novo: pré de guitarra.
 
 === O QUE FALTA
 8 [fazer] Testar com fotos de placas do laboratório e ajustar o reconhecimento (as fotos de teste foram de terceiros, só da frente).
@@ -30,6 +34,14 @@ Atualizado em 22/12/2026 (versão 0.1). Os números são fixos (servem de refer�
 12 [futuro] Importar netlist do KiCad/EasyEDA no lugar da foto do esquemático.
 13 [futuro] Ler a curva direto do print do osciloscópio e sobrepor placa boa e placa em teste.
 14 [futuro] Missões e medalhas como na Central; incluir na Central de Aplicativos.
+
+19 [fazer] Conferir footprint e pino 1 em fotos de placas do laboratório; ler a marca do pino 1 na foto.
+20 [futuro] Mais peças no catálogo e uso da biblioteca SPICE completa do Simulador de Circuitos; resposta em frequência.
+
+=== QA (23/12/2026)
+- node tests/testes.js: 36 de 36 (inclui casos em que NÃO pode ligar: ilha no caminho, fora da linha, vias desencontradas).
+- Mesmo netlist no ngspice: pré de guitarra 1,899 V e 0,897 V (iguais); amp-op, 7805, AMS1117, LM386, J201 e 2N7000 com diferença até ~0,3 %; 555 a 7,3 × 7,2 V de amplitude.
+- Playwright: telas novas sem erro e sem estouro em 360, 768, 1024 e 1920 px.
 
 === QA (22/12/2026)
 - node tests/testes.js: 18 de 18. Placa sintética verde, azul e vermelha: 12 de 12 componentes e 7 de 7 nós.

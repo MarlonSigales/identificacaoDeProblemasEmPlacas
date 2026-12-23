@@ -76,6 +76,34 @@ const PLACA_EXEMPLO = (() => {
         }
         return { img: { w, h, data: t.data }, cantos };
     }
-    return { W, H, T, FUROS, TEXTOS, frente, verso, fotografar };
+    // ---------------- segunda placa: pré-amplificador de guitarra com corte por diodos (Q1 em SOT-23; a trilha de 9 V passa por baixo do R5)
+    const G = {
+        T: [['C1', '1', 200, 400, 'IN', 16, 20], ['C1', '2', 290, 400, 'BASE', 16, 20], ['R1', '1', 400, 220, '9V', 20, 16], ['R1', '2', 400, 310, 'BASE', 20, 16], ['R2', '1', 400, 490, 'BASE', 20, 16], ['R2', '2', 400, 580, 'GND', 20, 16],
+            ['Q1', '1', 541, 400, 'BASE', 8, 10], ['Q1', '2', 579, 400, 'EMISSOR', 8, 10], ['Q1', '3', 560, 360, 'COLETOR', 8, 10], ['R3', '1', 560, 200, '9V', 20, 16], ['R3', '2', 560, 290, 'COLETOR', 20, 16], ['R4', '1', 579, 490, 'EMISSOR', 20, 16], ['R4', '2', 579, 580, 'GND', 20, 16],
+            ['C2', '1', 650, 325, 'COLETOR', 16, 20], ['C2', '2', 740, 325, 'ACOPL', 16, 20], ['R5', '1', 820, 325, 'ACOPL', 16, 20], ['R5', '2', 910, 325, 'SAIDA', 16, 20], ['C3', '1', 240, 220, '9V', 20, 16], ['C3', '2', 240, 300, 'GND', 20, 16],
+            ['D1', 'A', 980, 420, 'SAIDA', 20, 18], ['D1', 'K', 980, 520, 'GND', 20, 18], ['D2', 'K', 1060, 420, 'SAIDA', 20, 18], ['D2', 'A', 1060, 520, 'GND', 20, 18]],
+        FUROS: [[80, 140, '9V'], [80, 400, 'IN'], [80, 680, 'GND'], [1120, 325, 'SAIDA'], [865, 640, '9V']],
+        TRILHAS: [[[80, 400], [200, 400]], [[290, 400], [541, 400]], [[400, 310], [400, 490]], [[80, 140], [865, 140], [865, 640]], [[400, 220], [400, 140]], [[560, 200], [560, 140]], [[240, 220], [240, 140]], [[560, 290], [560, 360]], [[560, 325], [650, 325]], [[579, 400], [579, 490]], [[740, 325], [820, 325]], [[910, 325], [1120, 325]], [[980, 325], [980, 420]], [[1060, 325], [1060, 420]],
+            [[400, 580], [400, 630]], [[579, 580], [579, 630]], [[240, 300], [240, 345]], [[980, 520], [980, 570]], [[1060, 520], [1060, 570]]],
+        VIAS: [[400, 630], [579, 630], [240, 345], [980, 570], [1060, 570]],
+        TEXTOS: [['C1', 230, 366], ['R1', 432, 272], ['R2', 432, 542], ['Q1', 604, 388], ['R3', 592, 252], ['R4', 612, 542], ['C2', 680, 292], ['R5', 806, 292], ['C3', 272, 266], ['D1', 930, 476], ['D2', 1086, 476], ['9V', 66, 96], ['ENT', 62, 356], ['GND', 58, 636], ['SAI', 1100, 282], ['9V', 850, 692], ['PRE GUITARRA v1.0', 380, 740]]
+    };
+    /** Desenho genérico a partir da lista: corpo pela letra da referência. extra: { trilhas, furos } */
+    function frenteDe(B, extra = {}) {
+        const t = tela(W, H, COR.mascara); [...(extra.semTrilhas ? B.TRILHAS.filter((_, i) => !extra.semTrilhas.includes(i)) : B.TRILHAS), ...(extra.trilhas || [])].forEach(p => { for (let i = 1; i < p.length; i++) t.linha(p[i - 1], p[i], 8, COR.cobre); });
+        B.T.forEach(([, , x, y, , a, b]) => t.ret(x, y, a, b, COR.solda));
+        const refs = [...new Set(B.T.map(k => k[0]))];
+        refs.forEach(r => {
+            const q = B.T.filter(k => k[0] === r), x = q.reduce((s, k) => s + k[2], 0) / q.length, y = q.reduce((s, k) => s + k[3], 0) / q.length; if (B.corpos && B.corpos[r]) { const [a, b, c, d] = B.corpos[r]; t.ret(a, b, c, d, COR.preto); return; }
+            if (r[0] === 'Q') { t.ret(560, 380, 29, 11, COR.preto); return; }
+            const dx = Math.abs(q[0][2] - q[1][2]), dy = Math.abs(q[0][3] - q[1][3]), vert = dy > dx, c = r[0] === 'C' ? COR.marrom : COR.preto, L = (vert ? dy : dx) / 2 - 15, A = 20; t.ret(x, y, vert ? A : L, vert ? L : A, c);
+            if (r[0] === 'R') for (const k of [-1, 0, 1]) t.ret(x + k * 9, y, 2, 7, COR.branco);
+            if (r[0] === 'D') { const k = q.find(z => z[1] === 'K'), s = vert ? Math.sign(k[3] - y) : Math.sign(k[2] - x), o = s * (L - 12); t.ret(vert ? x : x + o, vert ? y + o : y, vert ? A : 5, vert ? 5 : A, [190, 190, 190]); }
+        });
+        (extra.riscos || []).forEach(([a, b, r]) => t.linha(a, b, r, [240, 241, 238]));
+        [...B.FUROS, ...(extra.furos || [])].forEach(([x, y]) => { t.circ(x, y, 32, COR.solda); t.circ(x, y, 13, COR.furo); }); B.VIAS.forEach(([x, y]) => { t.circ(x, y, 13, COR.solda); t.circ(x, y, 5, COR.furo); }); return t;
+    }
+    function versoDe(B, extra = {}) { const t = tela(W, H, COR.cobre); for (const [x, y, a, b] of [[W / 2, 7, W / 2, 7], [W / 2, H - 7, W / 2, 7], [7, H / 2, 7, H / 2], [W - 7, H / 2, 7, H / 2]]) t.ret(x, y, a, b, COR.mascara); [...B.FUROS, ...(extra.furos || [])].forEach(([x, y, n]) => { if (n !== 'GND') t.circ(x, y, 46, COR.mascara); t.circ(x, y, 32, COR.solda); t.circ(x, y, 13, COR.furo); }); B.VIAS.forEach(([x, y]) => { t.circ(x, y, 13, COR.solda); t.circ(x, y, 5, COR.furo); }); return t; }
+    return { W, H, T, FUROS, TEXTOS, COR, tela, frente, verso, fotografar, guitarra: G, frenteDe, versoDe };
 })();
 if (typeof module !== 'undefined') module.exports = { PLACA_EXEMPLO };
