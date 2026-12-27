@@ -68,11 +68,19 @@ const PLACA_EXEMPLO = (() => {
         const w = 1500, h = 1060, cantos = [[118, 96], [1392, 122], [1366, 958], [140, 934]];
         const M = V.homografia(cantos, [[0, 0], [W, 0], [W, H], [0, H]]), t = tela(w, h, [150, 128, 104]);
         let s = semente * 7919; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff - 0.5; };
+        // contas escritas por extenso (sem criar listas a cada pixel): o exemplo abre sem travar a página
+        const D = t.data, P = placa.data, L4 = W * 4;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-            const p = V.aplicar(M, x + .5, y + .5), i = (y * w + x) * 4, u = p[0], v = p[1]; let c = [t.data[i], t.data[i + 1], t.data[i + 2]];
-            if (u >= 0 && v >= 0 && u < W - 1 && v < H - 1) { const a = u | 0, b = v | 0, fx = u - a, fy = v - b, q = (b * W + a) * 4; c = [0, 1, 2].map(k => (placa.data[q + k] * (1 - fx) + placa.data[q + 4 + k] * fx) * (1 - fy) + (placa.data[q + W * 4 + k] * (1 - fx) + placa.data[q + W * 4 + 4 + k] * fx) * fy); }
+            const px = x + .5, py = y + .5, dv = M[6] * px + M[7] * py + M[8], u = (M[0] * px + M[1] * py + M[2]) / dv, v = (M[3] * px + M[4] * py + M[5]) / dv, i = (y * w + x) * 4;
+            let c0 = D[i], c1 = D[i + 1], c2 = D[i + 2];
+            if (u >= 0 && v >= 0 && u < W - 1 && v < H - 1) {
+                const a = u | 0, b = v | 0, fx = u - a, fy = v - b, gx = 1 - fx, gy = 1 - fy, q = (b * W + a) * 4, r = q + L4;
+                c0 = (P[q] * gx + P[q + 4] * fx) * gy + (P[r] * gx + P[r + 4] * fx) * fy;
+                c1 = (P[q + 1] * gx + P[q + 5] * fx) * gy + (P[r + 1] * gx + P[r + 5] * fx) * fy;
+                c2 = (P[q + 2] * gx + P[q + 6] * fx) * gy + (P[r + 2] * gx + P[r + 6] * fx) * fy;
+            }
             const luz = 1.06 - 0.16 * (x / w) - 0.08 * (y / h), z = rnd() * 12;
-            for (let k = 0; k < 3; k++) t.data[i + k] = c[k] * luz + z + rnd() * 5;
+            D[i] = c0 * luz + z + rnd() * 5; D[i + 1] = c1 * luz + z + rnd() * 5; D[i + 2] = c2 * luz + z + rnd() * 5;
         }
         return { img: { w, h, data: t.data }, cantos };
     }

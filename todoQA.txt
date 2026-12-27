@@ -49,3 +49,6 @@ Atualizado em 22/12/2026 (versão 0.2). Os números são fixos (servem de refer�
   placa azul pequena, 1 de 5; duas de máscara preta, quase só os capacitores marrons. Nessas, corrigir à mão ou pela IA.
 - Playwright: fluxo inteiro com foto real, PDF, API simulada, MEGA simulado, exportar/importar e abertura do disco, sem erro de JavaScript;
   sem estouro horizontal em 360, 768, 1024 e 1920 px.
+
+[resolvido — 27/12/2026] Curadoria de dez/2026: a foto do exemplo é gerada sem criar listas a cada pixel (mesma imagem, trava menor ao abrir); link de volta à Central de Aplicativos (da organização) no menu lateral.
+   QA: 36 testes ok; fotos geradas idênticas às anteriores, byte a byte.
