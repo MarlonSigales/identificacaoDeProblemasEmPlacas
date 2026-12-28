@@ -55,3 +55,5 @@ Atualizado em 22/12/2026 (versão 0.2). Os números são fixos (servem de refer�
 
 [resolvido — 27/12/2026] lib/simulador/motor.js atualizado com a solução esparsa do Simulador de Circuitos (mesma versão, sem adaptações).
    QA: 36 testes ok; exemplos abrem sem erro.
+
+28/12/2026 - Caixa "Atualizar versao" (ligada por padrão): mostra primeiro o essencial; o resto fica em "Mostrar tudo desta tela" e "Mais telas". Nenhum dado muda ao ligar ou desligar.
